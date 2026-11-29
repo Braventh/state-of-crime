@@ -1,0 +1,465 @@
+import Phaser from 'phaser';
+import './style.css';
+import { paintWorld } from './art.ts';
+import { frames, scenery, covers } from './scenery.ts';
+import { CELL, COLS, HEADINGS, carFrame, paintCoupeSheet } from './coupe.ts';
+const atlasURL = new URL('./assets/isles.webp', import.meta.url).href;
+import { WIDTH, HEIGHT, islands, roads, spans } from './world.ts';
+import {
+  fresh,
+  dist,
+  step,
+  target,
+  prompt,
+  interact,
+  objective,
+} from './sim.ts';
+
+function el<T extends HTMLElement = HTMLElement>(id: string) {
+  return document.getElementById(id) as T;
+}
+const keys = new Set<string>();
+const actions = new Set([
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'ArrowUp',
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowDown',
+  'KeyE',
+  'Space',
+]);
+const held = (...codes: string[]) => codes.some((code) => keys.has(code));
+const hud = {
+  objective: el('objective'),
+  place: el('place'),
+  mode: el('mode'),
+  speed: el('speed'),
+  range: el('range'),
+};
+function setText(node: HTMLElement, value: string) {
+  if (node.textContent !== value) node.textContent = value;
+}
+const mini = el<HTMLCanvasElement>('chart').getContext('2d')!;
+const baseMap = document.createElement('canvas');
+baseMap.width = 190;
+baseMap.height = 108;
+const m = baseMap.getContext('2d')!,
+  mx = 190 / WIDTH,
+  my = 108 / HEIGHT;
+m.scale(mx, my);
+m.fillStyle = '#294c50';
+m.fillRect(0, 0, WIDTH, HEIGHT);
+for (const b of islands) {
+  m.fillStyle = '#657f6a';
+  m.beginPath();
+  m.roundRect(b.x, b.y, b.w, b.h, b.r);
+  m.fill();
+}
+for (const r of roads) {
+  m.fillStyle = '#c1bf9d';
+  m.fillRect(r.x, r.y, r.w, r.h);
+}
+const fixed = 1 / 60;
+class Isles extends Phaser.Scene {
+  state = fresh();
+  remainder = 0;
+  open = false;
+  queued = false;
+  tipRemaining = 0;
+  idleMs = 0;
+  chartKey = '';
+  cursor?: { x: number; y: number };
+  aim = new Phaser.Math.Vector2();
+  car!: Phaser.GameObjects.Image;
+  person!: Phaser.GameObjects.Image;
+  signal!: Phaser.GameObjects.Graphics;
+  label!: Phaser.GameObjects.Text;
+  occluders: Phaser.GameObjects.Image[] = [];
+  preload() {
+    this.load.image('scenery', atlasURL);
+  }
+  makeArt(
+    key: string,
+    w: number,
+    h: number,
+    paint: (ctx: CanvasRenderingContext2D) => void,
+  ) {
+    const tex = this.textures.createCanvas(key, w, h)!;
+    paint(tex.context);
+    tex.refresh();
+    return tex;
+  }
+  create() {
+    const atlas = this.textures.get('scenery');
+    for (const [key, [x, y, w, h]] of Object.entries(frames))
+      atlas.add(key, 0, x, y, w, h);
+    const source = atlas.getSourceImage() as HTMLImageElement;
+    this.makeArt('islands', WIDTH, HEIGHT, (c) => paintWorld(c, source));
+    const sheet = this.makeArt(
+      'coupe',
+      CELL * COLS,
+      CELL * Math.ceil(HEADINGS / COLS),
+      paintCoupeSheet,
+    );
+    for (let n = 0; n < HEADINGS; n++)
+      sheet.add(
+        n,
+        0,
+        (n % COLS) * CELL,
+        Math.floor(n / COLS) * CELL,
+        CELL,
+        CELL,
+      );
+    this.add.image(0, 0, 'islands').setOrigin(0);
+    this.car = this.add.image(0, 0, 'coupe', 0);
+    this.person = this.add
+      .image(0, 0, 'scenery', 'romy')
+      .setOrigin(0.5, 0.9)
+      .setDisplaySize(11, 24);
+    this.signal = this.add.graphics().setDepth(HEIGHT + 1);
+    this.label = this.add
+      .text(0, 0, '', {
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#ffe5b3',
+        backgroundColor: '#233a36',
+        padding: { x: 6, y: 4 },
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(HEIGHT + 2);
+    this.cameras.main.setBounds(0, 0, WIDTH, HEIGHT);
+    const resize = () => {
+      this.cameras.main.setZoom(
+        Phaser.Math.Clamp(
+          Math.min(this.scale.width / 740, this.scale.height / 440),
+          0.83,
+          1.95,
+        ),
+      );
+      this.center();
+    };
+    resize();
+    this.scale.on('resize', resize);
+    window.addEventListener('resize', () => this.wake());
+    const use = () => {
+      if (!this.open) this.queued = true;
+    };
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && !e.repeat) {
+        e.preventDefault();
+        if (this.open) this.close();
+        else this.dialog(false);
+        return;
+      }
+      if (this.open || !actions.has(e.code)) return;
+      if (
+        document.activeElement instanceof HTMLButtonElement &&
+        e.code === 'Space'
+      )
+        return;
+      e.preventDefault();
+      if (e.code === 'KeyE' && !e.repeat) use();
+      if (
+        this.state.driving &&
+        ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)
+      )
+        this.cursor = undefined;
+      keys.add(e.code);
+      this.wake();
+    });
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+    const loseFocus = () => {
+      keys.clear();
+      this.queued = false;
+      this.remainder = 0;
+      this.cursor = undefined;
+    };
+    window.addEventListener('blur', loseFocus);
+    document.addEventListener('visibilitychange', () => {
+      loseFocus();
+      if (document.hidden) this.game.loop.sleep();
+      else this.wake();
+    });
+    const trackMouse = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && !this.open)
+        this.cursor = { x: e.clientX, y: e.clientY };
+    };
+    const canvas = this.game.canvas;
+    canvas.addEventListener('pointerenter', trackMouse);
+    canvas.addEventListener('pointermove', trackMouse);
+    canvas.addEventListener('pointerdown', trackMouse);
+    canvas.addEventListener('pointerleave', () => {
+      this.cursor = undefined;
+    });
+    el('game').addEventListener('pointerdown', () =>
+      el('game').focus({ preventScroll: true }),
+    );
+    el('help').onclick = () => this.dialog(false);
+    el('resume').onclick = () => this.close();
+    el('restart').onclick = () => {
+      this.state = fresh();
+      this.tipRemaining = 0;
+      this.remainder = 0;
+      this.close();
+      this.center();
+      this.draw(performance.now());
+    };
+    for (const btn of document.querySelectorAll<HTMLButtonElement>(
+      '[data-key]',
+    )) {
+      const key = btn.dataset.key!;
+      btn.onpointerdown = (e) => {
+        e.preventDefault();
+        btn.setPointerCapture(e.pointerId);
+        this.cursor = undefined;
+        if (key === 'KeyE') use();
+        else keys.add(key);
+        this.wake();
+      };
+      btn.onpointerup =
+        btn.onpointercancel =
+        btn.onlostpointercapture =
+          () => {
+            keys.delete(key);
+          };
+    }
+    this.draw(0);
+  }
+  center() {
+    const s = this.state;
+    const p = s.driving ? s.car : s.person;
+    this.cameras.main.centerOn(p.x, p.y);
+  }
+  wake() {
+    if (this.open || document.hidden) return;
+    this.idleMs = 0;
+    if (!this.game.loop.running) {
+      this.game.loop.resetDelta();
+      this.game.loop.wake();
+    }
+  }
+  close() {
+    this.open = false;
+    el('modal').hidden = true;
+    keys.clear();
+    this.queued = false;
+    el('game').focus({ preventScroll: true });
+    this.wake();
+  }
+  dialog(done: boolean) {
+    this.open = true;
+    this.cursor = undefined;
+    keys.clear();
+    this.queued = false;
+    this.remainder = 0;
+    el('dialog-label').textContent = done
+      ? 'DELIVERY RECEIPT  /  001'
+      : 'SUNDRIFT COUNTY  /  FIELD GUIDE';
+    el('dialog-title').textContent = done
+      ? 'Signed and delivered.'
+      : 'Island field guide';
+    el('dialog-body').textContent = done
+      ? 'Sunday Best is back at Gullwing Yard. Both bridges are yours now. Keep exploring, or run the job again by the other crossing.'
+      : 'Walk with WASD or the arrow keys. Press E near the coupe to get in. Point where you want to go and hold ↑ or W to drive. Hold ↓ or S to brake, then reverse. Space brakes without reversing. You can also steer with ←/→, A/D or the touch buttons. Cross either bridge, stop in the marked yard bay and press E to deliver.';
+    el('resume').textContent = done ? 'Keep exploring' : 'Resume';
+    el('restart').textContent = done ? 'Run it again' : 'Restart job';
+    el('modal').hidden = false;
+    el('resume').focus({ preventScroll: true });
+    this.game.loop.sleep();
+  }
+  update(time: number, ms: number) {
+    if (this.open || document.hidden) return;
+    const s = this.state;
+    if (this.queued) {
+      this.queued = false;
+      const before = s.stage;
+      if (interact(s)) this.cursor = undefined;
+      if (before === 'pickup' && s.driving) this.tipRemaining = 10;
+      if (!s.driving) this.tipRemaining = 0;
+      if (before !== 'done' && s.stage === 'done') {
+        this.draw(time);
+        this.dialog(true);
+        return;
+      }
+    }
+    const i = {
+      x: Number(held('ArrowRight', 'KeyD')) - Number(held('ArrowLeft', 'KeyA')),
+      y: Number(held('ArrowDown', 'KeyS')) - Number(held('ArrowUp', 'KeyW')),
+      brake: held('Space'),
+      aim:
+        s.driving && this.cursor
+          ? this.cameras.main.getWorldPoint(
+              this.scale.transformX(this.cursor.x + window.scrollX),
+              this.scale.transformY(this.cursor.y + window.scrollY),
+              this.aim,
+            )
+          : undefined,
+    };
+    this.remainder += Math.min(ms / 1000, 0.1);
+    while (this.remainder >= fixed) {
+      step(s, i, fixed);
+      this.tipRemaining = Math.max(0, this.tipRemaining - fixed);
+      this.remainder -= fixed;
+    }
+    const p = s.driving ? s.car : s.person,
+      cam = this.cameras.main;
+    const look = s.driving ? s.car.v * 0.19 : 0,
+      follow = 1 - Math.exp(-ms / 100);
+    cam.centerOn(
+      Phaser.Math.Linear(
+        cam.midPoint.x,
+        p.x + Math.cos(s.car.a) * look,
+        follow,
+      ),
+      Phaser.Math.Linear(
+        cam.midPoint.y,
+        p.y + Math.sin(s.car.a) * look,
+        follow,
+      ),
+    );
+    this.draw(time);
+    // Leave the final canvas on screen once input, the tip and camera easing settle.
+    this.idleMs =
+      i.x || i.y || s.car.v || this.tipRemaining ? 0 : this.idleMs + ms;
+    if (this.idleMs > 1000) this.game.loop.sleep();
+  }
+  draw(time: number) {
+    const tip = el('driving-tip');
+    const hideTip = this.tipRemaining <= 0;
+    if (tip.hidden !== hideTip) tip.hidden = hideTip;
+    const s = this.state,
+      p = s.driving ? s.car : s.person,
+      t = target(s),
+      use = prompt(s);
+    this.car
+      .setPosition(s.car.x, s.car.y)
+      .setFrame(carFrame(s.car.a))
+      .setDepth(s.car.y);
+    this.person
+      .setPosition(s.person.x, s.person.y)
+      .setFlipX(Math.cos(s.facing) > 0)
+      .setDepth(s.person.y)
+      .setVisible(!s.driving);
+    let count = 0;
+    for (const b of scenery) {
+      if (
+        !covers(b, s.car, 24, 28) &&
+        (s.driving || !covers(b, s.person, 6, 25))
+      )
+        continue;
+      const sprite =
+        this.occluders[count] ??
+        (this.occluders[count] = this.add
+          .image(0, 0, 'scenery', b.frame)
+          .setOrigin(0));
+      sprite
+        .setFrame(b.frame)
+        .setPosition(b.x, b.y)
+        .setDisplaySize(b.w, b.h)
+        .setDepth(b.base)
+        .setVisible(true);
+      count++;
+    }
+    for (let n = count; n < this.occluders.length; n++)
+      this.occluders[n].setVisible(false);
+    const g = this.signal;
+    g.clear();
+    this.label.setVisible(false);
+    if (t) {
+      const bob = 3 * Math.sin(time / 280);
+      g.lineStyle(1.4, 0xffe1a1, 0.78);
+      g.strokeEllipse(t.x, t.y + 5, 48 + bob, 27 + bob);
+      const y = t.y - 27 + bob;
+      g.fillStyle(0x243d36, 0.95);
+      g.fillTriangle(t.x - 6, y - 8, t.x + 6, y - 8, t.x, y + 2);
+      g.fillStyle(0xffc678);
+      g.fillTriangle(t.x - 4, y - 7, t.x + 4, y - 7, t.x, y - 1);
+    }
+    if (use || (!s.driving && t)) {
+      const b = use ? p : t!;
+      const hint = use ? 'E  ' + use.toUpperCase() : 'SUNDAY BEST';
+      this.label
+        .setText(hint)
+        .setPosition(b.x, b.y - 39)
+        .setVisible(true);
+    }
+    setText(hud.objective, objective(s));
+    const place =
+      p.x < 730
+        ? 'Pelican Service'
+        : p.x > 1035
+          ? 'Gullwing Yard'
+          : p.y < (spans[0] + spans[1]) / 2
+            ? 'North Span'
+            : 'South Span';
+    setText(hud.place, place);
+    setText(hud.mode, s.driving ? 'SUNDAY BEST' : 'ON FOOT');
+    setText(
+      hud.speed,
+      String(s.driving ? Math.round(Math.abs(s.car.v) * 0.23) : 0).padStart(
+        2,
+        '0',
+      ),
+    );
+    setText(
+      hud.range,
+      t
+        ? (s.driving ? 'YARD' : 'COUPE') +
+            ' / ' +
+            Math.round(dist(p, t) / 4) +
+            ' YD'
+        : 'FREE ROAM',
+    );
+    const angle = s.driving ? s.car.a : s.facing;
+    const chartKey = [
+      Math.round(p.x * mx),
+      Math.round(p.y * my),
+      Math.round(angle * 32),
+      t?.x,
+      t?.y,
+    ].join(':');
+    if (this.chartKey === chartKey) return;
+    this.chartKey = chartKey;
+    mini.drawImage(baseMap, 0, 0);
+    if (t) {
+      const x = t.x * mx,
+        y = t.y * my;
+      mini.fillStyle = '#ffcb7f';
+      mini.beginPath();
+      mini.moveTo(x, y - 5);
+      mini.lineTo(x + 5, y);
+      mini.lineTo(x, y + 5);
+      mini.lineTo(x - 5, y);
+      mini.fill();
+    }
+    mini.save();
+    mini.translate(p.x * mx, p.y * my);
+    mini.rotate(angle);
+    mini.strokeStyle = '#172e31';
+    mini.lineWidth = 1.5;
+    mini.fillStyle = '#fff1d4';
+    mini.beginPath();
+    mini.moveTo(5, 0);
+    mini.lineTo(-3.5, -3.5);
+    mini.lineTo(-2, 0);
+    mini.lineTo(-3.5, 3.5);
+    mini.closePath();
+    mini.fill();
+    mini.stroke();
+    mini.restore();
+  }
+}
+new Phaser.Game({
+  type: Phaser.CANVAS,
+  parent: 'game',
+  backgroundColor: '#488d94',
+  scene: Isles,
+  scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+  render: { pixelArt: true },
+  audio: { noAudio: true },
+  banner: false,
+});

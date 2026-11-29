@@ -1,0 +1,150 @@
+import {
+  start,
+  pickup,
+  drop,
+  dropCenter,
+  inBox,
+  paved,
+  walkable,
+  type Point,
+} from './world.ts';
+export type Car = Point & { a: number; v: number };
+export type State = {
+  person: Point;
+  facing: number;
+  car: Car;
+  driving: boolean;
+  stage: 'pickup' | 'delivery' | 'done';
+  mileage: number;
+};
+export type Input = { x: number; y: number; brake: boolean; aim?: Point };
+export const fresh = (): State => ({
+  person: { ...start },
+  facing: 0,
+  car: { ...pickup, a: 0, v: 0 },
+  driving: false,
+  stage: 'pickup',
+  mileage: 0,
+});
+export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+export function fits(c: Car) {
+  return [-11, 0, 11].every((d) =>
+    walkable({ x: c.x + Math.cos(c.a) * d, y: c.y + Math.sin(c.a) * d }, 7),
+  );
+}
+function exitPosition(c: Car) {
+  for (const off of [-Math.PI / 2, Math.PI / 2, Math.PI, 0]) {
+    const d = Math.abs(Math.cos(off)) > 0.8 ? 34 : 24;
+    const p = {
+      x: c.x + Math.cos(c.a + off) * d,
+      y: c.y + Math.sin(c.a + off) * d,
+    };
+    if (walkable(p, 6)) return p;
+  }
+}
+function readyToDeliver(s: State) {
+  return (
+    s.driving &&
+    s.stage === 'delivery' &&
+    Math.abs(s.car.v) <= 19 &&
+    inBox(s.car, drop)
+  );
+}
+export function objective(s: State) {
+  if (s.stage === 'done') return 'Job complete. Explore the islands.';
+  if (!s.driving)
+    return s.stage === 'pickup'
+      ? 'Walk to the orange coupe.'
+      : 'Return to your coupe.';
+  if (readyToDeliver(s)) return 'Press E to deliver Sunday Best.';
+  if (inBox(s.car, drop)) return 'Brake to a stop inside the marked bay.';
+  if (inBox(s.car, drop, -35)) return 'Move farther into the marked bay.';
+  return 'Take either bridge to Gullwing Yard.';
+}
+export function prompt(s: State) {
+  if (!s.driving) return dist(s.person, s.car) < 43 ? 'Enter Sunday Best' : '';
+  if (Math.abs(s.car.v) > 19) return '';
+  return readyToDeliver(s) ? 'Deliver car' : 'Exit vehicle';
+}
+export function interact(s: State): boolean {
+  if (!prompt(s)) return false;
+  if (s.driving) {
+    const p = exitPosition(s.car);
+    if (!p) return false;
+    if (readyToDeliver(s)) s.stage = 'done';
+    s.car.v = 0;
+    s.person = p;
+    s.facing = s.car.a;
+    s.driving = false;
+  } else {
+    s.driving = true;
+    if (s.stage === 'pickup') s.stage = 'delivery';
+  }
+  return true;
+}
+export function target(s: State): Point | undefined {
+  if (s.stage === 'done') return;
+  return s.driving ? dropCenter : s.car;
+}
+const brakeRate = 450;
+const aimRadius = 12;
+export function step(s: State, i: Input, dt: number) {
+  if (!s.driving) {
+    if (!i.x && !i.y) return;
+    const len = Math.hypot(i.x, i.y),
+      a = Math.atan2(i.y, i.x),
+      speed = 113;
+    const x = s.person.x + (speed * dt * i.x) / len,
+      y = s.person.y + (speed * dt * i.y) / len;
+    const clear = (p: Point) => walkable(p, 6) && dist(p, s.car) > 17;
+    if (clear({ x, y: s.person.y })) s.person.x = x;
+    if (clear({ x: s.person.x, y })) s.person.y = y;
+    s.facing = a;
+    return;
+  }
+  const c = s.car;
+  let throttle = -i.y;
+  let brake = i.brake;
+  if (i.aim && !i.x && !brake && throttle) {
+    const dx = i.aim.x - c.x,
+      dy = i.aim.y - c.y;
+    const room = Math.hypot(dx, dy) - aimRadius;
+    let error = 0;
+    if (room > 0) {
+      const delta = Math.atan2(dy, dx) - c.a;
+      error = Math.atan2(Math.sin(delta), Math.cos(delta));
+      const maxTurn = 5 * dt;
+      const a = c.a + Math.max(-maxTurn, Math.min(maxTurn, error));
+      if (fits({ ...c, a })) c.a = a;
+    }
+    // Turn before pulling away; slow down in time for a nearby pointer.
+    const stoppingDistance = Math.max(c.v, 0) ** 2 / (2 * brakeRate);
+    if (throttle > 0 && (Math.abs(error) > Math.PI / 2 || room <= stoppingDistance)) {
+      throttle = 0;
+      brake = true;
+    }
+  }
+  if (!throttle || brake) {
+    const drag = (brake ? brakeRate : 110) * dt;
+    c.v = Math.abs(c.v) <= drag ? 0 : c.v - Math.sign(c.v) * drag;
+  } else {
+    c.v += throttle * (throttle * c.v < 0 ? 270 : 164) * dt;
+  }
+  const limit = paved(c) ? 246 : 117;
+  c.v = Math.max(-86, Math.min(limit, c.v));
+  const a =
+    c.a +
+    i.x *
+      Math.sign(c.v) *
+      Math.min(1, Math.abs(c.v) / 65) *
+      (i.brake ? 2.8 : 2.0) *
+      dt;
+  if (i.x && fits({ ...c, a })) c.a = a;
+  const x = c.x + Math.cos(c.a) * c.v * dt,
+    y = c.y + Math.sin(c.a) * c.v * dt;
+  if (fits({ ...c, x, y })) {
+    s.mileage += Math.hypot(x - c.x, y - c.y);
+    c.x = x;
+    c.y = y;
+  } else c.v = 0;
+}

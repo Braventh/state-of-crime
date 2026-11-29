@@ -200,6 +200,10 @@ test('four keys are joined by real crossings; Widow’s Walk is pedestrian only'
   for (const b of bridges)
     assert.ok(walkable({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, 7, false));
   for (const p of sights) assert.ok(walkable(p, 6));
+  for (const y of [551, 561, 572]) {
+    for (let x = 400; x <= 1072; x++)
+      assert.ok(walkable({ x, y }, 6), `Pedestrian exit at ${x},${y}`);
+  }
 });
 test('chapter checkpoints restore valid actors and completion; notes count only once', () => {
   const data = new Map();

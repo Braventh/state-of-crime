@@ -27,7 +27,7 @@ export const dropCenter = { x: drop.x + drop.w / 2, y: drop.y + drop.h / 2 };
 export const signs = [
   {
     x: 564,
-    y: 507,
+    y: 495,
     w: 126,
     h: 42,
     top: '↑ NORTH SPAN',
@@ -115,7 +115,7 @@ export const buildings: Building[] = [
   { x: 325, y: 202, w: 89, h: 70, color: '#d6a775' },
   { x: 579, y: 202, w: 78, h: 62, color: '#9dbbad' },
   { x: 579, y: 424, w: 92, h: 62, color: '#da9578' },
-  { x: 573, y: 570, w: 85, h: 79, color: '#d8bf83' },
+  { x: 573, y: 587, w: 85, h: 79, color: '#d8bf83' },
   { x: 235, y: 657, w: 121, h: 57, color: '#99b3a4' },
   { x: 282, y: 770, w: 113, h: 59, color: '#df9d8a' },
   { x: 573, y: 810, w: 88, h: 55, color: '#82a9a1' },

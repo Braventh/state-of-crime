@@ -15,6 +15,7 @@ import {
   palms,
   lotBlocks,
   wheelStops,
+  signs,
   rng,
 } from './world.ts';
 type C = CanvasRenderingContext2D;
@@ -207,6 +208,25 @@ export function paintWorld(c: C) {
     }
   }
   for (const p of palms) palm(c, p.x, p.y, p.scale);
+  for (const b of signs) {
+    round(c, '#294341', b.x, b.y, b.w, b.h, 3);
+    c.strokeStyle = '#f7dfa9';
+    c.lineWidth = 1.5;
+    c.strokeRect(b.x + 3, b.y + 3, b.w - 6, b.h - 6);
+    txt(c, b.top, b.x + b.w / 2, b.y + 17, 14, '#fff3cd');
+    txt(c, b.bottom, b.x + b.w / 2, b.y + 33, 14, '#ffca86');
+  }
+  // A painted turn arrow reinforces the South Span approach sign at the junction.
+  line(c, '#ede1bb', 3, [
+    [eastX - 55, spans[1] + 12],
+    [eastX - 21, spans[1] + 12],
+    [eastX - 21, spans[1] - 6],
+  ]);
+  line(c, '#ede1bb', 3, [
+    [eastX - 27, spans[1]],
+    [eastX - 21, spans[1] - 6],
+    [eastX - 15, spans[1]],
+  ]);
   for (const b of lotBlocks) {
     fill(c, '#71826b', b.x + 2, b.y + 3, b.w + 1, b.h - 1);
     round(c, '#c3ab76', b.x, b.y, b.w, b.h, 2);

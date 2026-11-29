@@ -15,6 +15,24 @@ export const pickup = { x: 384, y: 550 };
 export const start = { x: 321, y: 533 };
 export const drop: Box = { x: 1421, y: 503, w: 75, h: 76 };
 export const dropCenter = { x: drop.x + drop.w / 2, y: drop.y + drop.h / 2 };
+export const signs = [
+  {
+    x: 564,
+    y: 507,
+    w: 126,
+    h: 42,
+    top: '↑ NORTH SPAN',
+    bottom: '↓ SOUTH SPAN',
+  },
+  {
+    x: 997,
+    y: 677,
+    w: 142,
+    h: 40,
+    top: 'GULLWING YARD',
+    bottom: '↑ NEXT LEFT',
+  },
+];
 export const roads: Box[] = [
   ...spans.map((y) => ({
     x: westX - 29,
@@ -85,7 +103,7 @@ export function rng(seed: number) {
 function placePalms() {
   const results: (Point & { scale: number })[] = [];
   const rand = rng(1609);
-  const keepClear = [...roads, ...pads, ...buildings, ...lotBlocks];
+  const keepClear = [...roads, ...pads, ...buildings, ...lotBlocks, ...signs];
   for (let n = 0; n < 460; n++) {
     const p = { x: rand() * WIDTH, y: rand() * HEIGHT };
     if (
@@ -102,6 +120,7 @@ const solids = [
   ...buildings,
   ...lotBlocks,
   ...wheelStops,
+  ...signs,
   ...palms.map((p) => ({
     x: p.x - p.scale,
     y: p.y + 3 * p.scale,

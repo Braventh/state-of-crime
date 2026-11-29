@@ -1,8 +1,16 @@
 import Phaser from 'phaser';
 import './style.css';
 import { paintWorld, paintPerson, paintCar } from './art.ts';
-import { WIDTH, HEIGHT, islands, roads, spans, dropCenter } from './world.ts';
-import { fresh, dist, step, target, prompt, interact } from './sim.ts';
+import { WIDTH, HEIGHT, islands, roads, spans } from './world.ts';
+import {
+  fresh,
+  dist,
+  step,
+  target,
+  prompt,
+  interact,
+  objective,
+} from './sim.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as T;
@@ -230,8 +238,8 @@ class Isles extends Phaser.Scene {
   }
   draw(time: number) {
     const tip = el('driving-tip');
-    if (tip.hidden !== this.tipRemaining <= 0)
-      tip.hidden = this.tipRemaining <= 0;
+    const hideTip = this.tipRemaining <= 0;
+    if (tip.hidden !== hideTip) tip.hidden = hideTip;
     const s = this.state,
       p = s.driving ? s.car : s.person,
       t = target(s),
@@ -262,18 +270,9 @@ class Isles extends Phaser.Scene {
         .setPosition(b.x, b.y - 39)
         .setVisible(true);
     }
-    const objective =
-      s.stage === 'done'
-        ? 'Job complete. Explore the islands.'
-        : !s.driving
-          ? s.stage === 'pickup'
-            ? 'Walk to the orange coupe.'
-            : 'Return to your coupe.'
-          : dist(p, dropCenter) < 74
-            ? 'Stop in the marked bay. Press E to deliver.'
-            : 'Take either bridge to Gullwing Yard.';
-    if (el('objective').textContent !== objective)
-      el('objective').textContent = objective;
+    const message = objective(s);
+    if (el('objective').textContent !== message)
+      el('objective').textContent = message;
     const place =
       p.x < 730
         ? 'Pelican Service'

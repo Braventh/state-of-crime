@@ -1,8 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, step, prompt, interact, dist, fits } from '../src/sim.ts';
+import {
+  fresh,
+  step,
+  prompt,
+  interact,
+  dist,
+  fits,
+  objective,
+} from '../src/sim.ts';
 import {
   dropCenter,
+  drop,
   westX,
   eastX,
   spans,
@@ -85,6 +94,24 @@ test('leaving the coupe before delivery keeps the job active', () => {
   assert.equal(s.driving, false);
   assert.ok(walkable(s.person, 6));
   assert.ok(interact(s));
+});
+test('edge, rolling and parked HUD instructions agree with the interaction', () => {
+  const s = collect();
+  Object.assign(s.car, { x: drop.x - 1, y: dropCenter.y, v: 0 });
+  assert.equal(objective(s), 'Move farther into the marked bay.');
+  assert.equal(prompt(s), 'Exit vehicle');
+  assert.ok(interact(s));
+  assert.equal(s.stage, 'delivery');
+  assert.ok(interact(s));
+  Object.assign(s.car, { x: drop.x + 2, v: 35 });
+  assert.equal(objective(s), 'Brake to a stop inside the marked bay.');
+  assert.equal(prompt(s), '');
+  assert.equal(interact(s), false);
+  s.car.v = 0;
+  assert.equal(objective(s), 'Press E to deliver Sunday Best.');
+  assert.equal(prompt(s), 'Deliver car');
+  assert.ok(interact(s));
+  assert.equal(s.stage, 'done');
 });
 test('foot and vehicle cannot drive through the service building or water', () => {
   const s = fresh();

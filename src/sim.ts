@@ -42,19 +42,36 @@ function exitPosition(c: Car) {
     if (walkable(p, 6)) return p;
   }
 }
+function readyToDeliver(s: State) {
+  return (
+    s.driving &&
+    s.stage === 'delivery' &&
+    Math.abs(s.car.v) <= 19 &&
+    inBox(s.car, drop)
+  );
+}
+export function objective(s: State) {
+  if (s.stage === 'done') return 'Job complete. Explore the islands.';
+  if (!s.driving)
+    return s.stage === 'pickup'
+      ? 'Walk to the orange coupe.'
+      : 'Return to your coupe.';
+  if (readyToDeliver(s)) return 'Press E to deliver Sunday Best.';
+  if (inBox(s.car, drop)) return 'Brake to a stop inside the marked bay.';
+  if (inBox(s.car, drop, -35)) return 'Move farther into the marked bay.';
+  return 'Take either bridge to Gullwing Yard.';
+}
 export function prompt(s: State) {
   if (!s.driving) return dist(s.person, s.car) < 43 ? 'Enter Sunday Best' : '';
   if (Math.abs(s.car.v) > 19) return '';
-  return s.stage === 'delivery' && inBox(s.car, drop)
-    ? 'Deliver car'
-    : 'Exit vehicle';
+  return readyToDeliver(s) ? 'Deliver car' : 'Exit vehicle';
 }
 export function interact(s: State): boolean {
   if (!prompt(s)) return false;
   if (s.driving) {
     const p = exitPosition(s.car);
     if (!p) return false;
-    if (s.stage === 'delivery' && inBox(s.car, drop)) s.stage = 'done';
+    if (readyToDeliver(s)) s.stage = 'done';
     s.car.v = 0;
     s.person = p;
     s.facing = s.car.a;

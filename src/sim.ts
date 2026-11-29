@@ -126,7 +126,7 @@ export function step(s: State, i: Input, dt: number) {
   }
   if (!throttle || brake) {
     const drag = (brake ? brakeRate : 110) * dt;
-    c.v = Math.sign(c.v) * Math.max(Math.abs(c.v) - drag, 0);
+    c.v = Math.abs(c.v) <= drag ? 0 : c.v - Math.sign(c.v) * drag;
   } else {
     c.v += throttle * (throttle * c.v < 0 ? 270 : 164) * dt;
   }

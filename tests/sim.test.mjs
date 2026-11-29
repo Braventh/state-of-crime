@@ -34,10 +34,14 @@ function collect() {
   return s;
 }
 
-// Follow waypoints using the same steering and throttle commands as the keyboard.
-function driveTo(s, goal) {
+function driveTo(s, goal, cursor) {
   for (let n = 0; n < 2600; n++) {
     if (dist(s.car, goal) < 14) return;
+    if (cursor) {
+      tick(s, { ...idle, y: -1, aim: goal });
+      assert.ok(fits(s.car));
+      continue;
+    }
     const wanted = Math.atan2(goal.y - s.car.y, goal.x - s.car.x);
     const delta = Math.atan2(
       Math.sin(wanted - s.car.a),
@@ -60,32 +64,60 @@ function driveTo(s, goal) {
 }
 
 for (const y of spans) {
-  test(
-    'pickup, bridge at ' + y + ', parking and delivery with movement inputs',
-    () => {
-      const s = collect();
-      for (const p of [
-        { x: westX, y: 555 },
-        { x: westX, y },
-        { x: westX + 85, y },
-        { x: eastX - 85, y },
-        { x: eastX, y },
-        { x: eastX, y: 545 },
-        dropCenter,
-      ])
-        driveTo(s, p);
-      assert.equal(interact(s), false, 'cannot hand over a moving car');
-      for (let i = 0; i < 60; i++) tick(s, { ...idle, brake: true });
-      assert.equal(prompt(s), 'Deliver car');
-      assert.ok(interact(s));
-      assert.equal(s.stage, 'done');
-      assert.equal(s.driving, false);
-      assert.ok(walkable(s.person, 6));
-      assert.ok(interact(s));
-      assert.equal(s.stage, 'done', 'free roam does not reopen mission');
-    },
-  );
+  for (const cursor of [false, true]) {
+    test(
+      `bridge at ${y}: pickup and delivery with ${cursor ? 'cursor + Up' : 'keyboard steering'}`,
+      () => {
+        const s = collect();
+        for (const p of [
+          { x: westX, y: 555 },
+          { x: westX, y },
+          { x: westX + 85, y },
+          { x: eastX - 85, y },
+          { x: eastX, y },
+          { x: eastX, y: 545 },
+          dropCenter,
+        ])
+          driveTo(s, p, cursor);
+        assert.equal(interact(s), false, 'cannot hand over a moving car');
+        for (let i = 0; i < 60; i++) tick(s, { ...idle, brake: true });
+        assert.equal(prompt(s), 'Deliver car');
+        assert.ok(interact(s));
+        assert.equal(s.stage, 'done');
+        assert.equal(s.driving, false);
+        assert.ok(walkable(s.person, 6));
+        assert.ok(interact(s));
+        assert.equal(s.stage, 'done', 'free roam does not reopen mission');
+      },
+    );
+  }
 }
+test('pointing alone does not move the coupe; holding Up turns toward the cursor', () => {
+  const s = collect();
+  const parked = { ...s.car };
+  const aim = { x: s.car.x - 45, y: s.car.y };
+  for (let n = 0; n < 10; n++) tick(s, { ...idle, aim });
+  assert.deepEqual(s.car, parked);
+  for (let n = 0; n < 240; n++) tick(s, { ...idle, y: -1, aim });
+  assert.ok(s.car.x < parked.x - 30);
+  assert.ok(dist(s.car, aim) <= 12);
+  assert.equal(s.car.v, 0, 'no circling once the cursor is under the car');
+});
+test('cursor steering takes the short turn across ±π', () => {
+  const s = collect();
+  s.car.a = Math.PI - 0.02;
+  tick(s, { ...idle, y: -1, aim: { x: s.car.x - 100, y: s.car.y - 2 } });
+  assert.ok(s.car.a > Math.PI && s.car.a < Math.PI + 0.03);
+});
+test('reverse backs away from the cursor; Space stops with the cursor active', () => {
+  const s = collect();
+  const startX = s.car.x;
+  const aim = { x: startX + 80, y: s.car.y };
+  for (let n = 0; n < 24; n++) tick(s, { ...idle, y: 1, aim });
+  assert.ok(s.car.v < 0 && s.car.x < startX);
+  for (let n = 0; n < 24; n++) tick(s, { ...idle, y: -1, brake: true, aim });
+  assert.equal(s.car.v, 0);
+});
 test('leaving the coupe before delivery keeps the job active', () => {
   const s = collect();
   assert.equal(prompt(s), 'Exit vehicle');

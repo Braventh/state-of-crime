@@ -17,7 +17,7 @@ export type State = {
   stage: 'pickup' | 'delivery' | 'done';
   mileage: number;
 };
-export type Input = { x: number; y: number; brake: boolean };
+export type Input = { x: number; y: number; brake: boolean; aim?: Point };
 export const fresh = (): State => ({
   person: { ...start },
   facing: 0,
@@ -86,6 +86,8 @@ export function target(s: State): Point | undefined {
   if (s.stage === 'done') return;
   return s.driving ? dropCenter : s.car;
 }
+const brakeRate = 450;
+const aimRadius = 12;
 export function step(s: State, i: Input, dt: number) {
   if (!s.driving) {
     if (!i.x && !i.y) return;
@@ -101,9 +103,29 @@ export function step(s: State, i: Input, dt: number) {
     return;
   }
   const c = s.car;
-  const throttle = -i.y;
-  if (!throttle || i.brake) {
-    const drag = (i.brake ? 450 : 110) * dt;
+  let throttle = -i.y;
+  let brake = i.brake;
+  if (i.aim && !i.x && !brake && (throttle || c.v)) {
+    const dx = i.aim.x - c.x,
+      dy = i.aim.y - c.y;
+    const room = Math.hypot(dx, dy) - aimRadius;
+    let error = 0;
+    if (room > 0) {
+      const delta = Math.atan2(dy, dx) - c.a;
+      error = Math.atan2(Math.sin(delta), Math.cos(delta));
+      const maxTurn = 5 * dt;
+      const a = c.a + Math.max(-maxTurn, Math.min(maxTurn, error));
+      if (fits({ ...c, a })) c.a = a;
+    }
+    // Turn before pulling away; slow down in time for a nearby pointer.
+    const stoppingDistance = Math.max(c.v, 0) ** 2 / (2 * brakeRate);
+    if (throttle > 0 && (Math.abs(error) > Math.PI / 2 || room <= stoppingDistance)) {
+      throttle = 0;
+      brake = true;
+    }
+  }
+  if (!throttle || brake) {
+    const drag = (brake ? brakeRate : 110) * dt;
     c.v = Math.sign(c.v) * Math.max(Math.abs(c.v) - drag, 0);
   } else {
     c.v += throttle * (throttle * c.v < 0 ? 270 : 164) * dt;
@@ -117,7 +139,7 @@ export function step(s: State, i: Input, dt: number) {
       Math.min(1, Math.abs(c.v) / 65) *
       (i.brake ? 2.8 : 2.0) *
       dt;
-  if (fits({ ...c, a })) c.a = a;
+  if (i.x && fits({ ...c, a })) c.a = a;
   const x = c.x + Math.cos(c.a) * c.v * dt,
     y = c.y + Math.sin(c.a) * c.v * dt;
   if (fits({ ...c, x, y })) {

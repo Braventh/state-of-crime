@@ -68,6 +68,8 @@ class Isles extends Phaser.Scene {
   tipRemaining = 0;
   idleMs = 0;
   chartKey = '';
+  cursor?: { x: number; y: number };
+  aim = new Phaser.Math.Vector2();
   car!: Phaser.GameObjects.Image;
   person!: Phaser.GameObjects.Image;
   signal!: Phaser.GameObjects.Graphics;
@@ -132,6 +134,10 @@ class Isles extends Phaser.Scene {
         return;
       e.preventDefault();
       if (e.code === 'KeyE' && !e.repeat) use();
+      if (
+        this.state.driving &&
+        ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)
+      ) this.cursor = undefined;
       keys.add(e.code);
       this.wake();
     });
@@ -140,12 +146,24 @@ class Isles extends Phaser.Scene {
       keys.clear();
       this.queued = false;
       this.remainder = 0;
+      this.cursor = undefined;
     };
     window.addEventListener('blur', loseFocus);
     document.addEventListener('visibilitychange', () => {
       loseFocus();
       if (document.hidden) this.game.loop.sleep();
       else this.wake();
+    });
+    const trackMouse = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && !this.open)
+        this.cursor = { x: e.clientX, y: e.clientY };
+    };
+    const canvas = this.game.canvas;
+    canvas.addEventListener('pointerenter', trackMouse);
+    canvas.addEventListener('pointermove', trackMouse);
+    canvas.addEventListener('pointerdown', trackMouse);
+    canvas.addEventListener('pointerleave', () => {
+      this.cursor = undefined;
     });
     el('game').addEventListener('pointerdown', () =>
       el('game').focus({ preventScroll: true }),
@@ -167,6 +185,7 @@ class Isles extends Phaser.Scene {
       btn.onpointerdown = (e) => {
         e.preventDefault();
         btn.setPointerCapture(e.pointerId);
+        this.cursor = undefined;
         if (key === 'KeyE') use();
         else keys.add(key);
         this.wake();
@@ -203,6 +222,7 @@ class Isles extends Phaser.Scene {
   }
   dialog(done: boolean) {
     this.open = true;
+    this.cursor = undefined;
     keys.clear();
     this.queued = false;
     this.remainder = 0;
@@ -214,7 +234,7 @@ class Isles extends Phaser.Scene {
       : 'Island field guide';
     el('dialog-body').textContent = done
       ? 'Sunday Best is back at Gullwing Yard. Both bridges are yours now. Keep exploring, or run the job again by the other crossing.'
-      : 'Walk with WASD or the arrow keys. Press E near the coupe to get in. W is gas; hold S to brake, then reverse. A/D steer from the driver’s point of view. Space brakes. Cross either bridge, stop in the marked yard bay and press E to deliver.';
+      : 'Walk with WASD or the arrow keys. Press E near the coupe to get in. Point where you want to go and hold ↑ or W to drive. Hold ↓ or S to brake, then reverse. Space brakes without reversing. You can also steer with ←/→, A/D or the touch buttons. Cross either bridge, stop in the marked yard bay and press E to deliver.';
     el('resume').textContent = done ? 'Keep exploring' : 'Resume';
     el('restart').textContent = done ? 'Run it again' : 'Restart job';
     el('modal').hidden = false;
@@ -240,6 +260,13 @@ class Isles extends Phaser.Scene {
       x: Number(held('ArrowRight', 'KeyD')) - Number(held('ArrowLeft', 'KeyA')),
       y: Number(held('ArrowDown', 'KeyS')) - Number(held('ArrowUp', 'KeyW')),
       brake: held('Space'),
+      aim: s.driving && this.cursor
+        ? this.cameras.main.getWorldPoint(
+            this.scale.transformX(this.cursor.x + window.scrollX),
+            this.scale.transformY(this.cursor.y + window.scrollY),
+            this.aim,
+          )
+        : undefined,
     };
     this.remainder += Math.min(ms / 1000, 0.1);
     while (this.remainder >= fixed) {

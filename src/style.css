@@ -192,7 +192,9 @@ header button {
   padding-top: 4px;
   text-align: center;
   color: #f9c689;
-  font-size: 8px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
 }
 .locale {
   bottom: 20px;

@@ -2,9 +2,11 @@
 
 **Lot Lizard** is a playable top-down driving prototype set on the fictional Rattlechain Isles. Walk to the orange coupe at Pelican Service, cross North Span or South Span, and park in the marked bay at Gullwing Yard. After delivering the car you can explore or restart and try the other bridge. This slice stays on the islands.
 
-| Action                                          | Keyboard              |
+| Action                                          | Control               |
 | ----------------------------------------------- | --------------------- |
-| Walk / steer                                    | WASD or arrow keys    |
+| Walk                                            | WASD or arrow keys    |
+| Drive toward the cursor                         | Point and hold ↑ or W |
+| Steer without a mouse                           | ←/→ or A/D            |
 | Accelerate / brake, then reverse                | W / S or up / down    |
 | Brake                                           | Space                 |
 | Enter, exit, or deliver a nearly stationary car | E                     |

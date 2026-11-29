@@ -277,7 +277,7 @@ class Isles extends Phaser.Scene {
     if (this.queued) {
       this.queued = false;
       const before = s.stage;
-      interact(s);
+      if (interact(s)) this.cursor = undefined;
       if (before === 'pickup' && s.driving) this.tipRemaining = 10;
       if (!s.driving) this.tipRemaining = 0;
       if (before !== 'done' && s.stage === 'done') {

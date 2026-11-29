@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#111f20"><title>State of Crime · Rattlechain Isles</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23162829'/%3E%3Cpath d='M5 23 14 9h5l-5 8h4l-5 7H8l5-8z' fill='%23ffc278'/%3E%3C/svg%3E"></head>
+<body><main class="shell">
+<header><div class="brand"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M3 31 17 9h9L12 31zm14 0L31 9h9L26 31z" fill="currentColor"/></svg><span>STATE OF CRIME<small>S O L D &nbsp; A S &nbsp; I S</small></span></div>
+<div class="mast"><i></i>SUNDRIFT COUNTY <b>/</b> FIELD EDITION 01</div><button id="help" type="button" aria-label="Pause and show driving guide">Ⅱ <span>FIELD GUIDE</span></button></header>
+<section class="screen" aria-label="Playable top-down driving game"><div id="game" tabindex="0" role="application" aria-label="Rattlechain Isles. Use WASD or arrow keys to move, E to interact, Space to brake, Escape to pause."></div>
+<div class="objective"><div class="eyebrow"><i></i> DISPATCH <b>/</b> JOB 01</div><h1>Lot Lizard</h1><p id="objective" aria-live="polite">Walk to the orange coupe.</p></div>
+<aside class="map-panel" aria-label="Island road map"><div class="eyebrow">ISLAND CHART <span>N ↑</span></div><canvas id="chart" width="190" height="108" aria-label="Map showing both bridges, your position and your goal"></canvas><div id="range">PICKUP</div></aside>
+<div class="locale"><div class="eyebrow">RATTLECHAIN ISLES</div><b id="place">Pelican Service</b></div>
+<div class="readout"><span id="mode">ON FOOT</span><strong id="speed">00</strong><small>MPH</small></div>
+<div id="touch" aria-label="Touch controls"><div class="dpad"><button data-key="KeyW" aria-label="Up or accelerate">▲</button><button data-key="KeyA" aria-label="Left">◀</button><button data-key="KeyS" aria-label="Down or reverse">▼</button><button data-key="KeyD" aria-label="Right">▶</button></div><div class="actions"><button data-key="Space">Brake</button><button data-key="KeyE">Use</button></div></div>
+<div id="modal" hidden><section role="dialog" aria-modal="true" aria-labelledby="dialog-title"><div class="eyebrow" id="dialog-label"></div><h2 id="dialog-title"></h2><p id="dialog-body"></p><div class="dialog-actions"><button id="resume">Resume</button><button id="restart">Run it again</button></div></section></div></section>
+<footer><div><kbd>W A S D</kbd><span>Move / steer</span><kbd>E</kbd><span>Interact</span><kbd>SPACE</kbd><span>Brake</span></div><span class="build">RATTLECHAIN <b>/</b> 01</span></footer></main>
+<script type="module" src="/src/main.ts"></script></body></html>

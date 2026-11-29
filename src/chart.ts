@@ -54,6 +54,12 @@ export function paintChart(
   mark(ledger, 'GULLWING', '#f2bf72');
   mark({ x: 900, y: 345 }, 'NORTH SPAN', '#e8dfbf', -1);
   mark({ x: 900, y: 1335 }, 'SOUTH SPAN', '#e8dfbf', -1);
+  mark({ x: 900, y: 561 }, 'WIDOW’S WALK', '#eedebc');
+  mark({ x: 1240, y: 950 }, 'TIDE CUT', '#e8dfbf');
+  c.font = 'bold 12px monospace';
+  c.textAlign = 'center';
+  c.fillStyle = '#203c3f';
+  c.fillText('LOWHOOK KEY', (1450 * w) / WIDTH, (1610 * h) / HEIGHT);
   for (const p of sights)
     mark(
       p,

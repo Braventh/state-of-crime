@@ -1,7 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fresh, step, prompt, interact, dist, fits } from '../src/sim.ts';
-import { dropCenter, westX, eastX, spans, walkable } from '../src/world.ts';
+import {
+  dropCenter,
+  westX,
+  eastX,
+  spans,
+  walkable,
+  lotBlocks,
+  wheelStops,
+  palms,
+} from '../src/world.ts';
 
 const idle = { x: 0, y: 0, brake: false };
 const tick = (s, i = idle) => step(s, i, 1 / 60);
@@ -79,6 +88,7 @@ test('leaving the coupe before delivery keeps the job active', () => {
 });
 test('foot and vehicle cannot drive through the service building or water', () => {
   const s = fresh();
+  s.person.x = 326; // Approach the wall through the gap between wheel stops.
   for (let n = 0; n < 240; n++) tick(s, { ...idle, y: -1 });
   assert.ok(s.person.y >= 486 && s.person.y < 490);
   assert.equal(walkable({ x: 860, y: 540 }, 6), false);
@@ -94,4 +104,27 @@ test('braking stops without reversing; downward throttle reverses', () => {
   assert.equal(s.car.v, 0);
   tick(s, { ...idle, y: 1 });
   assert.ok(s.car.v < 0);
+});
+test('the coupe stops at the raised Pelican Service lot block at 27 mph', () => {
+  const s = collect(),
+    b = lotBlocks[0];
+  Object.assign(s.car, {
+    x: b.x + b.w / 2,
+    y: b.y - 40,
+    a: Math.PI / 2,
+    v: 117,
+  });
+  for (let n = 0; n < 90; n++) tick(s, { ...idle, y: -1 });
+  assert.ok(s.car.y > b.y - 25 && s.car.y < b.y);
+  assert.equal(s.car.v, 0);
+  assert.ok(fits(s.car));
+});
+test('wheel stops, lot blocks and palm trunks are solid under their artwork', () => {
+  for (const b of [...wheelStops, ...lotBlocks])
+    assert.equal(walkable({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, 0), false);
+  for (const p of palms)
+    assert.equal(
+      walkable({ x: p.x + 2 * p.scale, y: p.y + 6 * p.scale }, 0),
+      false,
+    );
 });

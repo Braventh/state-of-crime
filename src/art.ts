@@ -12,7 +12,10 @@ import {
   drop,
   inBox,
   onIsland,
-  type Box,
+  palms,
+  lotBlocks,
+  wheelStops,
+  rng,
 } from './world.ts';
 type C = CanvasRenderingContext2D;
 function fill(c: C, color: string, x: number, y: number, w: number, h: number) {
@@ -52,10 +55,6 @@ function txt(
   c.fillStyle = color;
   c.textAlign = 'center';
   c.fillText(s, x, y);
-}
-function rng(seed: number) {
-  return () =>
-    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 function palm(c: C, x: number, y: number, s: number) {
   c.save();
@@ -168,8 +167,11 @@ export function paintWorld(c: C) {
   for (const p of pads) {
     for (let x = p.x + 12; x < p.x + p.w - 18; x += 41) {
       fill(c, '#dfd6ad', x, p.y + 8, 2, 28);
-      fill(c, '#636f68', x + 7, p.y + 9, 20, 4);
     }
+  }
+  for (const b of wheelStops) {
+    fill(c, '#626f65', b.x, b.y + 2, b.w, b.h);
+    fill(c, '#cfc6a3', b.x, b.y, b.w, b.h - 1);
   }
   c.fillStyle = '#67b69966';
   c.fillRect(drop.x, drop.y, drop.w, drop.h);
@@ -204,20 +206,10 @@ export function paintWorld(c: C) {
       txt(c, b.label, b.x + b.w / 2, b.y + 40, 13, '#fff0c7');
     }
   }
-  const blocked: Box[] = [...roads, ...pads, ...buildings];
-  for (let j = 0; j < 460; j++) {
-    const p = { x: rand() * WIDTH, y: rand() * HEIGHT };
-    if (
-      islands.some((b) => onIsland(p, b, 14)) &&
-      !blocked.some((b) => inBox(p, b, -14))
-    )
-      palm(c, p.x, p.y, 0.48 + rand() * 0.62);
-  }
-  for (let i = 0; i < 5; i++) {
-    const x = 320 + i * 22,
-      y = 615;
-    fill(c, '#71826b', x + 2, y + 3, 13, 7);
-    round(c, '#c3ab76', x, y, 12, 8, 2);
+  for (const p of palms) palm(c, p.x, p.y, p.scale);
+  for (const b of lotBlocks) {
+    fill(c, '#71826b', b.x + 2, b.y + 3, b.w + 1, b.h - 1);
+    round(c, '#c3ab76', b.x, b.y, b.w, b.h, 2);
   }
   for (const [x, y] of [
     [820, 223],

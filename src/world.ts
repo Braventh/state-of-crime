@@ -31,6 +31,18 @@ export const pads: Box[] = [
   { x: 235, y: 471, w: 230, h: 125 },
   { x: 1290, y: 451, w: 278, h: 153 },
 ];
+export const lotBlocks: Box[] = Array.from({ length: 5 }, (_, i) => ({
+  x: 320 + i * 22,
+  y: 615,
+  w: 12,
+  h: 8,
+}));
+export const wheelStops: Box[] = pads.flatMap((p) => {
+  const stops: Box[] = [];
+  for (let x = p.x + 12; x < p.x + p.w - 18; x += 41)
+    stops.push({ x: x + 7, y: p.y + 9, w: 20, h: 4 });
+  return stops;
+});
 export type Building = Box & { color: string; label?: string };
 export const buildings: Building[] = [
   { x: 231, y: 407, w: 171, h: 73, color: '#e79b73', label: 'PELICAN SERVICE' },
@@ -66,11 +78,42 @@ export function onIsland(p: Point, b: Island, margin = 0) {
   const dy = p.y - Math.max(b.y + b.r, Math.min(b.y + b.h - b.r, p.y));
   return Math.hypot(dx, dy) <= b.r - margin;
 }
+export function rng(seed: number) {
+  return () =>
+    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+}
+function placePalms() {
+  const results: (Point & { scale: number })[] = [];
+  const rand = rng(1609);
+  const keepClear = [...roads, ...pads, ...buildings, ...lotBlocks];
+  for (let n = 0; n < 460; n++) {
+    const p = { x: rand() * WIDTH, y: rand() * HEIGHT };
+    if (
+      islands.some((b) => onIsland(p, b, 14)) &&
+      !keepClear.some((b) => inBox(p, b, -14))
+    ) {
+      results.push({ ...p, scale: 0.48 + rand() * 0.62 });
+    }
+  }
+  return results;
+}
+export const palms = placePalms();
+const solids = [
+  ...buildings,
+  ...lotBlocks,
+  ...wheelStops,
+  ...palms.map((p) => ({
+    x: p.x - p.scale,
+    y: p.y + 3 * p.scale,
+    w: 6 * p.scale,
+    h: 6 * p.scale,
+  })),
+];
 export function walkable(p: Point, r: number) {
   return (
     (islands.some((b) => onIsland(p, b, r)) ||
       bridges.some((b) => inBox(p, b, r))) &&
-    !buildings.some((b) => inBox(p, b, -r))
+    !solids.some((b) => inBox(p, b, -r))
   );
 }
 export function paved(p: Point) {

@@ -1,15 +1,18 @@
 import Phaser from 'phaser';
 import './style.css';
 import { paintWorld } from './art.ts';
-import { frames, scenery, covers } from './scenery.ts';
+import { frames, scenery, covers, paintProp } from './scenery.ts';
 import { CELL, COLS, HEADINGS, carFrame, paintCoupeSheet } from './coupe.ts';
 const atlasURL = new URL('./assets/isles.webp', import.meta.url).href;
-import { WIDTH, HEIGHT, islands, roads, spans } from './world.ts';
+import { WIDTH, HEIGHT, placeName, sights } from './world.ts';
+import { beats, readProgress, saveProgress } from './chapter.ts';
+import { paintChart } from './chart.ts';
 import {
   fresh,
   dist,
   step,
   target,
+  targetName,
   prompt,
   interact,
   objective,
@@ -38,6 +41,9 @@ const hud = {
   mode: el('mode'),
   speed: el('speed'),
   range: el('range'),
+  beat: el('beat'),
+  speaker: el('speaker'),
+  line: el('radio-line'),
 };
 function setText(node: HTMLElement, value: string) {
   if (node.textContent !== value) node.textContent = value;
@@ -49,19 +55,7 @@ baseMap.height = 108;
 const m = baseMap.getContext('2d')!,
   mx = 190 / WIDTH,
   my = 108 / HEIGHT;
-m.scale(mx, my);
-m.fillStyle = '#294c50';
-m.fillRect(0, 0, WIDTH, HEIGHT);
-for (const b of islands) {
-  m.fillStyle = '#657f6a';
-  m.beginPath();
-  m.roundRect(b.x, b.y, b.w, b.h, b.r);
-  m.fill();
-}
-for (const r of roads) {
-  m.fillStyle = '#c1bf9d';
-  m.fillRect(r.x, r.y, r.w, r.h);
-}
+paintChart(m);
 const fixed = 1 / 60;
 class Isles extends Phaser.Scene {
   state = fresh();
@@ -97,7 +91,30 @@ class Isles extends Phaser.Scene {
     for (const [key, [x, y, w, h]] of Object.entries(frames))
       atlas.add(key, 0, x, y, w, h);
     const source = atlas.getSourceImage() as HTMLImageElement;
-    this.makeArt('islands', WIDTH, HEIGHT, (c) => paintWorld(c, source));
+    for (let y = 0; y < HEIGHT; y += 640)
+      for (let x = 0; x < WIDTH; x += 768) {
+        const b = {
+            x,
+            y,
+            w: Math.min(768, WIDTH - x),
+            h: Math.min(640, HEIGHT - y),
+          },
+          key = 'isle:' + x + ':' + y;
+        this.makeArt(key, b.w, b.h, (c) => paintWorld(c, source, b));
+        this.add.image(x, y, key).setOrigin(0);
+      }
+    for (const b of scenery)
+      if (b.front) {
+        this.makeArt(b.front, b.w, b.h, (c) =>
+          paintProp(c, source, { ...b, x: 0, y: 0 }),
+        );
+      }
+    try {
+      const save = readProgress(localStorage);
+      if (save) this.state = fresh(save.stage, save.stamps);
+    } catch {
+      /* A fresh chapter needs no storage. */
+    }
     const sheet = this.makeArt(
       'coupe',
       CELL * COLS,
@@ -113,7 +130,6 @@ class Isles extends Phaser.Scene {
         CELL,
         CELL,
       );
-    this.add.image(0, 0, 'islands').setOrigin(0);
     this.car = this.add.image(0, 0, 'coupe', 0);
     this.person = this.add
       .image(0, 0, 'scenery', 'romy')
@@ -202,11 +218,19 @@ class Isles extends Phaser.Scene {
     el('resume').onclick = () => this.close();
     el('restart').onclick = () => {
       this.state = fresh();
+      this.save();
       this.tipRemaining = 0;
       this.remainder = 0;
       this.close();
       this.center();
       this.draw(performance.now());
+    };
+    el('checkpoint').onclick = () => {
+      this.state = fresh(this.state.stage, this.state.stamps);
+      this.tipRemaining = 0;
+      this.remainder = 0;
+      this.center();
+      this.close();
     };
     for (const btn of document.querySelectorAll<HTMLButtonElement>(
       '[data-key]',
@@ -234,6 +258,15 @@ class Isles extends Phaser.Scene {
     const p = s.driving ? s.car : s.person;
     this.cameras.main.centerOn(p.x, p.y);
   }
+  save() {
+    try {
+      saveProgress(localStorage, this.state);
+      el('save-status').textContent = 'Checkpoint saved on this browser';
+    } catch {
+      el('save-status').textContent =
+        'Storage unavailable · checkpoint lasts for this session';
+    }
+  }
   wake() {
     if (this.open || document.hidden) return;
     this.idleMs = 0;
@@ -257,16 +290,26 @@ class Isles extends Phaser.Scene {
     this.queued = false;
     this.remainder = 0;
     el('dialog-label').textContent = done
-      ? 'DELIVERY RECEIPT  /  001'
+      ? 'SHOW OF HANDS  /  SIGNED RELEASE NO. 009'
       : 'SUNDRIFT COUNTY  /  FIELD GUIDE';
     el('dialog-title').textContent = done
-      ? 'Signed and delivered.'
+      ? 'Gullwing is yours.'
       : 'Island field guide';
     el('dialog-body').textContent = done
-      ? 'Sunday Best is back at Gullwing Yard. Both bridges are yours now. Keep exploring, or run the job again by the other crossing.'
+      ? 'Lot Lizard complete. Romy Pike signed Sunday Best into Gullwing Garage. The ledger shows two deposits for Lot 09, both in Kit’s handwriting. Keep the keys: return to the yard office to call the coupe home, or collect the three field notes on the chart.'
       : 'Walk with WASD or the arrow keys. Press E near the coupe to get in. Point where you want to go and hold ↑ or W to drive. Hold ↓ or S to brake, then reverse. Space brakes without reversing. You can also steer with ←/→, A/D or the touch buttons. Cross either bridge, stop in the marked yard bay and press E to deliver.';
     el('resume').textContent = done ? 'Keep exploring' : 'Resume';
     el('restart').textContent = done ? 'Run it again' : 'Restart job';
+    el('checkpoint').hidden = done;
+    el('field-notes').textContent = sights
+      .map((b) => (this.state.stamps.includes(b.id) ? '✓ ' : '◇ ') + b.name)
+      .join('   /   ');
+    paintChart(
+      el<HTMLCanvasElement>('atlas').getContext('2d')!,
+      true,
+      this.state.driving ? this.state.car : this.state.person,
+      this.state.stamps,
+    );
     el('modal').hidden = false;
     el('resume').focus({ preventScroll: true });
     this.game.loop.sleep();
@@ -277,7 +320,9 @@ class Isles extends Phaser.Scene {
     if (this.queued) {
       this.queued = false;
       const before = s.stage;
+      const n = s.stamps.length;
       if (interact(s)) this.cursor = undefined;
+      if (s.stage !== before || s.stamps.length !== n) this.save();
       if (before === 'pickup' && s.driving) this.tipRemaining = 10;
       if (!s.driving) this.tipRemaining = 0;
       if (before !== 'done' && s.stage === 'done') {
@@ -357,7 +402,7 @@ class Isles extends Phaser.Scene {
           .image(0, 0, 'scenery', b.frame)
           .setOrigin(0));
       sprite
-        .setFrame(b.frame)
+        .setTexture(b.front ?? 'scenery', b.front ? undefined : b.frame)
         .setPosition(b.x, b.y)
         .setDisplaySize(b.w, b.h)
         .setDepth(b.base)
@@ -381,22 +426,18 @@ class Isles extends Phaser.Scene {
     }
     if (use || (!s.driving && t)) {
       const b = use ? p : t!;
-      const hint = use ? 'E  ' + use.toUpperCase() : 'SUNDAY BEST';
+      const hint = use ? 'E  ' + use.toUpperCase() : targetName(s);
       this.label
         .setText(hint)
         .setPosition(b.x, b.y - 39)
         .setVisible(true);
     }
     setText(hud.objective, objective(s));
-    const place =
-      p.x < 730
-        ? 'Pelican Service'
-        : p.x > 1035
-          ? 'Gullwing Yard'
-          : p.y < (spans[0] + spans[1]) / 2
-            ? 'North Span'
-            : 'South Span';
-    setText(hud.place, place);
+    const beat = beats[s.stage];
+    setText(hud.beat, beat.tag);
+    setText(hud.speaker, s.note ? 'ISLAND NOTE' : beat.speaker);
+    setText(hud.line, s.note || beat.line);
+    setText(hud.place, placeName(p));
     setText(hud.mode, s.driving ? 'SUNDAY BEST' : 'ON FOOT');
     setText(
       hud.speed,
@@ -408,10 +449,7 @@ class Isles extends Phaser.Scene {
     setText(
       hud.range,
       t
-        ? (s.driving ? 'YARD' : 'COUPE') +
-            ' / ' +
-            Math.round(dist(p, t) / 4) +
-            ' YD'
+        ? targetName(s) + ' / ' + Math.round(dist(p, t) / 4) + ' YD'
         : 'FREE ROAM',
     );
     const angle = s.driving ? s.car.a : s.facing;

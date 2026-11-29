@@ -1,5 +1,7 @@
 import {
-  start,
+  keyBox,
+  ledger,
+  sights,
   pickup,
   drop,
   dropCenter,
@@ -8,28 +10,44 @@ import {
   walkable,
   type Point,
 } from './world.ts';
+import { anchors, type Stage, type Stamp } from './chapter.ts';
 export type Car = Point & { a: number; v: number };
 export type State = {
   person: Point;
   facing: number;
   car: Car;
   driving: boolean;
-  stage: 'pickup' | 'delivery' | 'done';
+  stage: Stage;
+  stamps: Stamp[];
+  note: string;
   mileage: number;
 };
 export type Input = { x: number; y: number; brake: boolean; aim?: Point };
-export const fresh = (): State => ({
-  person: { ...start },
+export const fresh = (
+  stage: Stage = 'briefing',
+  stamps: Stamp[] = [],
+): State => ({
+  person: { ...anchors[stage] },
   facing: 0,
-  car: { ...pickup, a: 0, v: 0 },
-  driving: false,
-  stage: 'pickup',
+  car: {
+    ...(stage === 'signoff' || stage === 'done' ? dropCenter : pickup),
+    a: 0,
+    v: 0,
+  },
+  driving: stage === 'delivery',
+  stage,
+  stamps: [...stamps],
+  note: '',
   mileage: 0,
 });
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export function fits(c: Car) {
   return [-11, 0, 11].every((d) =>
-    walkable({ x: c.x + Math.cos(c.a) * d, y: c.y + Math.sin(c.a) * d }, 7),
+    walkable(
+      { x: c.x + Math.cos(c.a) * d, y: c.y + Math.sin(c.a) * d },
+      7,
+      false,
+    ),
   );
 }
 function exitPosition(c: Car) {
@@ -51,27 +69,63 @@ function readyToDeliver(s: State) {
   );
 }
 export function objective(s: State) {
-  if (s.stage === 'done') return 'Job complete. Explore the islands.';
+  if (s.stage === 'briefing')
+    return 'Collect Kit’s release slip at the foot of the stairs.';
+  if (s.stage === 'signoff')
+    return 'Walk to the yard office and sign the ledger.';
+  if (s.stage === 'done')
+    return `Garage unlocked. Explore the island chart · ${s.stamps.length}/3 field notes.`;
   if (!s.driving)
     return s.stage === 'pickup'
-      ? 'Walk to the orange coupe.'
+      ? 'Cross Widow’s Walk to Sunday Best at Pelican Service.'
       : 'Return to your coupe.';
   if (readyToDeliver(s)) return 'Press E to deliver Sunday Best.';
   if (inBox(s.car, drop)) return 'Brake to a stop inside the marked bay.';
   if (inBox(s.car, drop, -35)) return 'Move farther into the marked bay.';
   return 'Take either bridge to Gullwing Yard.';
 }
+const nearbySight = (s: State) =>
+  s.stage === 'done' && Math.abs(s.car.v) <= 19
+    ? sights.find((b) => dist(s.driving ? s.car : s.person, b) < 40)
+    : undefined;
 export function prompt(s: State) {
+  if (s.stage === 'briefing')
+    return dist(s.person, keyBox) < 42 ? 'Take release slip' : '';
+  if (s.stage === 'signoff')
+    return dist(s.person, ledger) < 34 ? 'Sign the yard ledger' : '';
+  const site = nearbySight(s);
+  if (site && !s.stamps.includes(site.id)) return 'Read field note';
+  if (!s.driving && s.stage === 'done' && dist(s.person, ledger) < 34)
+    return 'Call car to the bay';
   if (!s.driving) return dist(s.person, s.car) < 43 ? 'Enter Sunday Best' : '';
   if (Math.abs(s.car.v) > 19) return '';
   return readyToDeliver(s) ? 'Deliver car' : 'Exit vehicle';
 }
 export function interact(s: State): boolean {
   if (!prompt(s)) return false;
+  if (s.stage === 'briefing') {
+    s.stage = 'pickup';
+    return true;
+  }
+  if (s.stage === 'signoff') {
+    s.stage = 'done';
+    return true;
+  }
+  const site = nearbySight(s);
+  if (site && !s.stamps.includes(site.id)) {
+    s.stamps.push(site.id);
+    s.note = site.name + ' — ' + site.note;
+    return true;
+  }
+  if (!s.driving && s.stage === 'done' && dist(s.person, ledger) < 34) {
+    Object.assign(s.car, dropCenter, { v: 0, a: 0 });
+    s.note = 'Gullwing Garage — Sunday Best is waiting in the striped bay.';
+    return true;
+  }
   if (s.driving) {
     const p = exitPosition(s.car);
     if (!p) return false;
-    if (readyToDeliver(s)) s.stage = 'done';
+    if (readyToDeliver(s)) s.stage = 'signoff';
     s.car.v = 0;
     s.person = p;
     s.facing = s.car.a;
@@ -84,7 +138,14 @@ export function interact(s: State): boolean {
 }
 export function target(s: State): Point | undefined {
   if (s.stage === 'done') return;
+  if (s.stage === 'briefing') return keyBox;
+  if (s.stage === 'signoff') return ledger;
   return s.driving ? dropCenter : s.car;
+}
+export function targetName(s: State) {
+  if (s.stage === 'briefing') return 'RELEASE SLIP';
+  if (s.stage === 'signoff') return 'YARD OFFICE';
+  return s.driving ? 'YARD' : 'SUNDAY BEST';
 }
 const brakeRate = 450;
 const aimRadius = 12;
@@ -119,7 +180,10 @@ export function step(s: State, i: Input, dt: number) {
     }
     // Turn before pulling away; slow down in time for a nearby pointer.
     const stoppingDistance = Math.max(c.v, 0) ** 2 / (2 * brakeRate);
-    if (throttle > 0 && (Math.abs(error) > Math.PI / 2 || room <= stoppingDistance)) {
+    if (
+      throttle > 0 &&
+      (Math.abs(error) > Math.PI / 2 || room <= stoppingDistance)
+    ) {
       throttle = 0;
       brake = true;
     }

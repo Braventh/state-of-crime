@@ -19,15 +19,39 @@ import {
   lotBlocks,
   wheelStops,
   palms,
+  ledger,
+  sights,
+  bridges,
 } from '../src/world.ts';
+import { readProgress, saveProgress, stages } from '../src/chapter.ts';
 
 const idle = { x: 0, y: 0, brake: false };
 const tick = (s, i = idle) => step(s, i, 1 / 60);
 
+function walkTo(s, p, near = 3) {
+  for (let n = 0; n < 1800; n++) {
+    const dx = p.x - s.person.x,
+      dy = p.y - s.person.y;
+    if (Math.hypot(dx, dy) < near) return;
+    tick(s, {
+      ...idle,
+      x: Math.abs(dx) > 1 ? Math.sign(dx) : 0,
+      y: Math.abs(dy) > 1 ? Math.sign(dy) : 0,
+    });
+  }
+  assert.fail(
+    'Blocked pedestrian at ' +
+      JSON.stringify(s.person) +
+      ' en route to ' +
+      JSON.stringify(p),
+  );
+}
 function collect() {
   const s = fresh();
-  assert.equal(interact(s), false);
-  for (let n = 0; n < 22; n++) tick(s, { ...idle, x: 1 });
+  assert.equal(prompt(s), 'Take release slip');
+  assert.ok(interact(s));
+  walkTo(s, { x: 1096, y: 561 });
+  walkTo(s, { x: 413, y: 561 });
   assert.equal(prompt(s), 'Enter Sunday Best');
   assert.ok(interact(s));
   assert.equal(s.stage, 'delivery');
@@ -65,31 +89,33 @@ function driveTo(s, goal, cursor) {
 
 for (const y of spans) {
   for (const cursor of [false, true]) {
-    test(
-      `bridge at ${y}: pickup and delivery with ${cursor ? 'cursor + Up' : 'keyboard steering'}`,
-      () => {
-        const s = collect();
-        for (const p of [
-          { x: westX, y: 555 },
-          { x: westX, y },
-          { x: westX + 85, y },
-          { x: eastX - 85, y },
-          { x: eastX, y },
-          { x: eastX, y: 545 },
-          dropCenter,
-        ])
-          driveTo(s, p, cursor);
-        assert.equal(interact(s), false, 'cannot hand over a moving car');
-        for (let i = 0; i < 60; i++) tick(s, { ...idle, brake: true });
-        assert.equal(prompt(s), 'Deliver car');
-        assert.ok(interact(s));
-        assert.equal(s.stage, 'done');
-        assert.equal(s.driving, false);
-        assert.ok(walkable(s.person, 6));
-        assert.ok(interact(s));
-        assert.equal(s.stage, 'done', 'free roam does not reopen mission');
-      },
-    );
+    test(`bridge at ${y}: pickup and delivery with ${cursor ? 'cursor + Up' : 'keyboard steering'}`, () => {
+      const s = collect();
+      for (const p of [
+        { x: westX, y: 555 },
+        { x: westX, y },
+        { x: westX + 85, y },
+        { x: eastX - 85, y },
+        { x: eastX, y },
+        { x: eastX, y: 545 },
+        dropCenter,
+      ])
+        driveTo(s, p, cursor);
+      assert.equal(interact(s), false, 'cannot hand over a moving car');
+      for (let i = 0; i < 60; i++) tick(s, { ...idle, brake: true });
+      assert.equal(prompt(s), 'Deliver car');
+      assert.ok(interact(s));
+      assert.equal(s.stage, 'signoff');
+      assert.equal(s.driving, false);
+      assert.ok(walkable(s.person, 6));
+      walkTo(s, { x: 1399, y: s.person.y });
+      walkTo(s, ledger, 22);
+      assert.equal(prompt(s), 'Sign the yard ledger');
+      assert.ok(interact(s));
+      assert.equal(s.stage, 'done');
+      assert.ok(interact(s));
+      assert.equal(s.stage, 'done', 'garage recall does not reopen mission');
+    });
   }
 }
 test('pointing alone does not move the coupe; holding Up turns toward the cursor', () => {
@@ -155,7 +181,7 @@ test('edge, rolling and parked HUD instructions agree with the interaction', () 
   assert.equal(objective(s), 'Press E to deliver Sunday Best.');
   assert.equal(prompt(s), 'Deliver car');
   assert.ok(interact(s));
-  assert.equal(s.stage, 'done');
+  assert.equal(s.stage, 'signoff');
 });
 test('foot and vehicle cannot drive through the service building or water', () => {
   const s = fresh();
@@ -165,8 +191,42 @@ test('foot and vehicle cannot drive through the service building or water', () =
   assert.equal(walkable({ x: 860, y: 540 }, 6), false);
   const c = collect();
   for (let n = 0; n < 240; n++) tick(c, { ...idle, y: -1 });
-  assert.ok(c.car.x < 755);
+  assert.ok(c.car.x < 775);
   assert.ok(fits(c.car));
+});
+test('four keys are joined by real crossings; Widow’s Walk is pedestrian only', () => {
+  assert.ok(walkable({ x: 898, y: 561 }, 6));
+  assert.ok(!fits({ x: 898, y: 561, a: 0, v: 0 }));
+  for (const b of bridges)
+    assert.ok(walkable({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, 7, false));
+  for (const p of sights) assert.ok(walkable(p, 6));
+});
+test('chapter checkpoints restore valid actors and completion; notes count only once', () => {
+  const data = new Map();
+  const storage = {
+    setItem: (k, v) => data.set(k, v),
+    getItem: (k) => data.get(k),
+  };
+  for (const stage of stages) {
+    const s = fresh(stage);
+    saveProgress(storage, s);
+    const stored = readProgress(storage);
+    assert.equal(stored.stage, stage);
+    assert.ok(walkable(s.person, 6));
+    assert.ok(fits(s.car));
+  }
+  const s = fresh('done');
+  for (const p of sights) {
+    Object.assign(s.person, p);
+    assert.equal(prompt(s), 'Read field note');
+    assert.ok(interact(s));
+    assert.equal(interact(s), false);
+  }
+  saveProgress(storage, s);
+  assert.deepEqual(
+    readProgress(storage).stamps,
+    sights.map((p) => p.id),
+  );
 });
 test('braking stops without reversing; downward throttle reverses', () => {
   const s = collect();

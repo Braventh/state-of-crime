@@ -26,7 +26,7 @@
             >STATE OF CRIME<small>S O L D &nbsp; A S &nbsp; I S</small></span
           >
         </div>
-        <div class="mast"><i></i>SUNDRIFT COUNTY <b>/</b> FIELD EDITION 01</div>
+        <div class="mast"><i></i>SUNDRIFT COUNTY <b>/</b> CHAPTER ONE</div>
         <button
           id="help"
           type="button"
@@ -43,12 +43,15 @@
           aria-label="Rattlechain Isles. Walk with WASD or arrow keys. In the car, point and hold Up or W to drive. Left and Right also steer. E to interact, Space to brake, Escape to pause."
         ></div>
         <div class="objective">
-          <div class="eyebrow"><i></i> DISPATCH <b>/</b> JOB 01</div>
+          <div class="eyebrow">
+            <i></i> <span id="beat">01 / 05 · GULLWING FLATS</span>
+          </div>
           <h1>Lot Lizard</h1>
-          <p id="objective" aria-live="polite">Walk to the orange coupe.</p>
+          <p id="objective" aria-live="polite">Collect Kit’s release slip.</p>
           <aside id="driving-tip" aria-live="polite" hidden>
             <b>Driver tip</b> Point where you want to go. Hold ↑ / W to drive
-            toward the cursor, or steer with ←/→. Hold ↓ / S to brake, then reverse.
+            toward the cursor, or steer with ←/→. Hold ↓ / S to brake, then
+            reverse.
           </aside>
         </div>
         <aside class="map-panel" aria-label="Island road map">
@@ -65,6 +68,13 @@
           <div class="eyebrow">RATTLECHAIN ISLES</div>
           <b id="place">Pelican Service</b>
         </div>
+        <aside
+          class="radio"
+          aria-label="Island radio and field notes"
+          aria-live="polite"
+        >
+          <b id="speaker"></b> <span id="radio-line"></span>
+        </aside>
         <div class="readout">
           <span id="mode">ON FOOT</span><strong id="speed">00</strong
           ><small>MPH</small>
@@ -90,10 +100,19 @@
             <div class="eyebrow" id="dialog-label"></div>
             <h2 id="dialog-title"></h2>
             <p id="dialog-body"></p>
+            <canvas
+              id="atlas"
+              width="560"
+              height="294"
+              aria-label="Island chart: North Span is the direct route, South Span returns through Tide Cut. Latch Ferry is in the southeast."
+            ></canvas>
+            <p id="field-notes"></p>
             <div class="dialog-actions">
               <button id="resume">Resume</button
-              ><button id="restart">Run it again</button>
+              ><button id="checkpoint">Retry checkpoint</button
+              ><button id="restart">Restart job</button>
             </div>
+            <small id="save-status">Checkpoints save on this browser</small>
           </section>
         </div>
       </section>

@@ -5,19 +5,17 @@ import {
   bridges,
   roads,
   pads,
-  buildings,
   spans,
   westX,
   eastX,
   drop,
   inBox,
-  onIsland,
-  palms,
   lotBlocks,
   wheelStops,
   signs,
   rng,
 } from './world.ts';
+import { scenery, paintProp, tile } from './scenery.ts';
 type C = CanvasRenderingContext2D;
 function fill(c: C, color: string, x: number, y: number, w: number, h: number) {
   c.fillStyle = color;
@@ -25,7 +23,7 @@ function fill(c: C, color: string, x: number, y: number, w: number, h: number) {
 }
 function round(
   c: C,
-  color: string,
+  color: string | CanvasPattern,
   x: number,
   y: number,
   w: number,
@@ -57,63 +55,24 @@ function txt(
   c.textAlign = 'center';
   c.fillText(s, x, y);
 }
-function palm(c: C, x: number, y: number, s: number) {
-  c.save();
-  c.translate(x, y);
-  c.scale(s, s);
-  c.fillStyle = '#525f4e44';
-  c.beginPath();
-  c.ellipse(10, 11, 18, 7, 0.6, 0, 7);
-  c.fill();
-  line(c, '#826e46', 4, [
-    [2, 6],
-    [0, -3],
-    [-3, -8],
-  ]);
-  for (let j = 0; j < 8; j++) {
-    c.save();
-    c.translate(-3, -8);
-    c.rotate(j * 0.786 + (x % 3));
-    c.fillStyle = ['#305e54', '#457962', '#60916b', '#3c735f'][j % 4];
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.quadraticCurveTo(6, -8, 19, -1);
-    c.lineTo(13, -1);
-    c.lineTo(14, 1);
-    c.lineTo(10, 0);
-    c.lineTo(10, 2);
-    c.quadraticCurveTo(4, 2, 0, 0);
-    c.fill();
-    c.restore();
-  }
-  c.restore();
-}
-export function paintWorld(c: C) {
+export function paintWorld(c: C, atlas: CanvasImageSource) {
   const rand = rng(905);
-  fill(c, '#488d94', 0, 0, WIDTH, HEIGHT);
-  for (let i = 0; i < 6800; i++) {
-    const x = rand() * WIDTH,
-      y = rand() * HEIGHT;
-    line(c, i % 4 ? '#71aba744' : '#b9cdb866', 1, [
-      [x, y],
-      [x + 3, y + 1],
-      [x + 7 + rand() * 7, y],
-    ]);
-  }
+  const water = tile(c, atlas, 'water'),
+    sand = tile(c, atlas, 'sand'),
+    grass = tile(c, atlas, 'grass');
+  const asphalt = tile(c, atlas, 'asphalt'),
+    concrete = tile(c, atlas, 'concrete');
+  c.fillStyle = water;
+  c.fillRect(0, 0, WIDTH, HEIGHT);
   for (const b of islands) {
     for (const [d, col] of [
-      [23, '#78b6ae'],
-      [14, '#acd0b5'],
-      [6, '#dfd7b1'],
-      [0, '#d8c497'],
-      [-12, '#afbb89'],
-    ] as const)
-      round(c, col, b.x - d, b.y - d, b.w + d * 2, b.h + d * 2, b.r + d);
-  }
-  for (let k = 0; k < 8100; k++) {
-    const p = { x: rand() * WIDTH, y: rand() * HEIGHT };
-    if (islands.some((b) => onIsland(p, b, 13)))
-      fill(c, k % 3 ? '#89996d50' : '#d2cf9b', p.x, p.y, 1 + rand() * 3, 1);
+      [20, '#7ab7af'],
+      [12, '#d1e3bd'],
+      [8, sand],
+      [-6, grass],
+    ] as const) {
+      round(c, col, b.x - d, b.y - d, b.w + 2 * d, b.h + 2 * d, b.r + d);
+    }
   }
   // Wooden docks are scenery, not drivable bridge decks.
   for (const [x, y] of [
@@ -133,9 +92,11 @@ export function paintWorld(c: C) {
   }
   for (const p of pads) {
     fill(c, '#bbab8e', p.x - 3, p.y - 3, p.w + 6, p.h + 6);
-    fill(c, '#979b8c', p.x, p.y, p.w, p.h);
+    c.fillStyle = concrete;
+    c.fillRect(p.x, p.y, p.w, p.h);
   }
-  for (const b of roads) fill(c, '#626f70', b.x, b.y, b.w, b.h);
+  c.fillStyle = asphalt;
+  for (const b of roads) c.fillRect(b.x, b.y, b.w, b.h);
   for (const y of spans) {
     for (let x = westX + 53; x < eastX - 46; x += 34)
       fill(c, '#d5caa4', x, y - 1, 16, 2);
@@ -183,31 +144,38 @@ export function paintWorld(c: C) {
   c.setLineDash([]);
   txt(c, 'DROP', drop.x + drop.w / 2, drop.y + 34, 13, '#fff1c8');
   txt(c, 'OFF', drop.x + drop.w / 2, drop.y + 49, 13, '#fff1c8');
-  for (const [i, b] of buildings.entries()) {
-    fill(c, '#344f4e55', b.x + 8, b.y + 12, b.w, b.h);
-    fill(c, '#686c5e', b.x - 2, b.y - 2, b.w + 4, b.h + 4);
-    fill(c, '#9f8a72', b.x, b.y + 5, b.w, b.h - 5);
-    fill(c, b.color, b.x, b.y, b.w, b.h - 8);
-    c.strokeStyle = '#ecddbd99';
-    c.lineWidth = 2;
-    c.strokeRect(b.x + 4, b.y + 4, b.w - 8, b.h - 16);
-    for (let y = b.y + 11; y < b.y + b.h - 14; y += 5)
-      fill(c, '#5e685b22', b.x + 6, y, b.w - 12, 1);
-    const u = b.x + b.w - 30;
-    fill(c, '#666f68', u + 2, b.y + 11, 18, 13);
-    fill(c, '#d1c6a8', u, b.y + 8, 18, 13);
-    for (let j = 0; j < 4; j++)
-      fill(c, '#858e80', u + 3, b.y + 10 + j * 2, 12, 1);
-    const aw = b.w * 0.62;
-    fill(c, '#546c60', b.x + 8, b.y + b.h - 8, aw, 11);
-    for (let j = 0; j < aw; j += 8)
-      fill(c, i % 2 ? '#ddba8c' : '#e6ceb0', b.x + 8 + j, b.y + b.h - 8, 4, 10);
-    if (b.label) {
-      round(c, '#32474a', b.x + 12, b.y + 25, b.w - 24, 21, 2);
-      txt(c, b.label, b.x + b.w / 2, b.y + 40, 13, '#fff0c7');
+  for (const b of scenery) {
+    c.fillStyle = '#303a3745';
+    if (b.frame === 'palm') {
+      const footX = b.x + b.w * 0.88;
+      c.save();
+      c.translate(footX, b.base);
+      c.transform(0.67, 0.06, -0.68, -0.33, 0, 0);
+      c.beginPath();
+      c.ellipse(
+        -b.w * 0.29,
+        -b.h * 0.72,
+        b.w * 0.5,
+        b.h * 0.23,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      c.fill();
+      c.fillRect(-1, -b.h * 0.72, 3, b.h * 0.72);
+      c.restore();
+    } else {
+      c.beginPath();
+      c.moveTo(b.x, b.base);
+      c.lineTo(b.x + b.w, b.base);
+      c.lineTo(b.x + b.w, b.y + 8);
+      c.lineTo(b.x + b.w + 12, b.y + 16);
+      c.lineTo(b.x + b.w + 12, b.base + 8);
+      c.lineTo(b.x + 12, b.base + 8);
+      c.fill();
     }
+    paintProp(c, atlas, b);
   }
-  for (const p of palms) palm(c, p.x, p.y, p.scale);
   for (const b of signs) {
     round(c, '#294341', b.x, b.y, b.w, b.h, 3);
     c.strokeStyle = '#f7dfa9';
@@ -243,32 +211,4 @@ export function paintWorld(c: C) {
     round(c, '#e89161', x - 3, y - 3, 6, 6, 2);
     fill(c, '#f2d89f', x - 1, y - 7, 2, 4);
   }
-}
-export function paintCar(c: C) {
-  c.translate(29, 19);
-  round(c, '#30484866', -20, -8, 47, 23, 6);
-  for (const x of [-16, 9])
-    for (const y of [-11, 7]) round(c, '#263b3c', x, y, 9, 5, 2);
-  round(c, '#593e38', -23, -10, 47, 20, 5);
-  round(c, '#e57c46', -22, -9, 45, 17, 4);
-  fill(c, '#f2a566', 6, -8, 13, 15);
-  fill(c, '#f5c49a', 9, -7, 8, 2);
-  round(c, '#38585a', -12, -8, 19, 15, 3);
-  fill(c, '#8bb2b0', 1, -7, 5, 13);
-  round(c, '#e7ca9b', -10, -7, 10, 13, 2);
-  fill(c, '#f7deae', -10, -7, 10, 2);
-  for (const y of [-7, 4]) {
-    fill(c, '#fff2ae', 20, y, 3, 3);
-    fill(c, '#b24133', -22, y, 2, 3);
-  }
-  fill(c, '#dfd5b2', 22, -5, 2, 10);
-  fill(c, '#bbbba6', -23, -5, 2, 10);
-}
-export function paintPerson(c: C) {
-  c.translate(12, 12);
-  round(c, '#33474b66', -4, -4, 13, 11, 5);
-  round(c, '#334448', -5, -5, 8, 10, 2);
-  round(c, '#ce7453', -3, -6, 7, 12, 3);
-  round(c, '#e9bc95', -1, -4, 7, 8, 3);
-  round(c, '#503b32', -2, -4, 5, 8, 2);
 }

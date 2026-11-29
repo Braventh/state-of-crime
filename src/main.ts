@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import './style.css';
-import { paintWorld, paintPerson, paintCar } from './art.ts';
+import { paintWorld } from './art.ts';
+import { frames, scenery, covers } from './scenery.ts';
+import { CELL, COLS, HEADINGS, carFrame, paintCoupeSheet } from './coupe.ts';
+const atlasURL = new URL('./assets/isles.webp', import.meta.url).href;
 import { WIDTH, HEIGHT, islands, roads, spans } from './world.ts';
 import {
   fresh,
@@ -74,6 +77,10 @@ class Isles extends Phaser.Scene {
   person!: Phaser.GameObjects.Image;
   signal!: Phaser.GameObjects.Graphics;
   label!: Phaser.GameObjects.Text;
+  occluders: Phaser.GameObjects.Image[] = [];
+  preload() {
+    this.load.image('scenery', atlasURL);
+  }
   makeArt(
     key: string,
     w: number,
@@ -83,15 +90,36 @@ class Isles extends Phaser.Scene {
     const tex = this.textures.createCanvas(key, w, h)!;
     paint(tex.context);
     tex.refresh();
+    return tex;
   }
   create() {
-    this.makeArt('islands', WIDTH, HEIGHT, paintWorld);
-    this.makeArt('coupe', 58, 38, paintCar);
-    this.makeArt('romy', 24, 24, paintPerson);
+    const atlas = this.textures.get('scenery');
+    for (const [key, [x, y, w, h]] of Object.entries(frames))
+      atlas.add(key, 0, x, y, w, h);
+    const source = atlas.getSourceImage() as HTMLImageElement;
+    this.makeArt('islands', WIDTH, HEIGHT, (c) => paintWorld(c, source));
+    const sheet = this.makeArt(
+      'coupe',
+      CELL * COLS,
+      CELL * Math.ceil(HEADINGS / COLS),
+      paintCoupeSheet,
+    );
+    for (let n = 0; n < HEADINGS; n++)
+      sheet.add(
+        n,
+        0,
+        (n % COLS) * CELL,
+        Math.floor(n / COLS) * CELL,
+        CELL,
+        CELL,
+      );
     this.add.image(0, 0, 'islands').setOrigin(0);
-    this.car = this.add.image(0, 0, 'coupe');
-    this.person = this.add.image(0, 0, 'romy');
-    this.signal = this.add.graphics();
+    this.car = this.add.image(0, 0, 'coupe', 0);
+    this.person = this.add
+      .image(0, 0, 'scenery', 'romy')
+      .setOrigin(0.5, 0.9)
+      .setDisplaySize(11, 24);
+    this.signal = this.add.graphics().setDepth(HEIGHT + 1);
     this.label = this.add
       .text(0, 0, '', {
         fontFamily: 'monospace',
@@ -101,7 +129,8 @@ class Isles extends Phaser.Scene {
         backgroundColor: '#233a36',
         padding: { x: 6, y: 4 },
       })
-      .setOrigin(0.5, 1);
+      .setOrigin(0.5, 1)
+      .setDepth(HEIGHT + 2);
     this.cameras.main.setBounds(0, 0, WIDTH, HEIGHT);
     const resize = () => {
       this.cameras.main.setZoom(
@@ -137,7 +166,8 @@ class Isles extends Phaser.Scene {
       if (
         this.state.driving &&
         ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)
-      ) this.cursor = undefined;
+      )
+        this.cursor = undefined;
       keys.add(e.code);
       this.wake();
     });
@@ -260,13 +290,14 @@ class Isles extends Phaser.Scene {
       x: Number(held('ArrowRight', 'KeyD')) - Number(held('ArrowLeft', 'KeyA')),
       y: Number(held('ArrowDown', 'KeyS')) - Number(held('ArrowUp', 'KeyW')),
       brake: held('Space'),
-      aim: s.driving && this.cursor
-        ? this.cameras.main.getWorldPoint(
-            this.scale.transformX(this.cursor.x + window.scrollX),
-            this.scale.transformY(this.cursor.y + window.scrollY),
-            this.aim,
-          )
-        : undefined,
+      aim:
+        s.driving && this.cursor
+          ? this.cameras.main.getWorldPoint(
+              this.scale.transformX(this.cursor.x + window.scrollX),
+              this.scale.transformY(this.cursor.y + window.scrollY),
+              this.aim,
+            )
+          : undefined,
     };
     this.remainder += Math.min(ms / 1000, 0.1);
     while (this.remainder >= fixed) {
@@ -304,11 +335,37 @@ class Isles extends Phaser.Scene {
       p = s.driving ? s.car : s.person,
       t = target(s),
       use = prompt(s);
-    this.car.setPosition(s.car.x, s.car.y).setRotation(s.car.a);
+    this.car
+      .setPosition(s.car.x, s.car.y)
+      .setFrame(carFrame(s.car.a))
+      .setDepth(s.car.y);
     this.person
       .setPosition(s.person.x, s.person.y)
-      .setRotation(s.facing)
+      .setFlipX(Math.cos(s.facing) > 0)
+      .setDepth(s.person.y)
       .setVisible(!s.driving);
+    let count = 0;
+    for (const b of scenery) {
+      if (
+        !covers(b, s.car, 24, 28) &&
+        (s.driving || !covers(b, s.person, 6, 25))
+      )
+        continue;
+      const sprite =
+        this.occluders[count] ??
+        (this.occluders[count] = this.add
+          .image(0, 0, 'scenery', b.frame)
+          .setOrigin(0));
+      sprite
+        .setFrame(b.frame)
+        .setPosition(b.x, b.y)
+        .setDisplaySize(b.w, b.h)
+        .setDepth(b.base)
+        .setVisible(true);
+      count++;
+    }
+    for (let n = count; n < this.occluders.length; n++)
+      this.occluders[n].setVisible(false);
     const g = this.signal;
     g.clear();
     this.label.setVisible(false);
@@ -402,7 +459,7 @@ new Phaser.Game({
   backgroundColor: '#488d94',
   scene: Isles,
   scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
-  render: { antialias: true },
+  render: { pixelArt: true },
   audio: { noAudio: true },
   banner: false,
 });

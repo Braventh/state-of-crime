@@ -25,4 +25,4 @@ npm run dev
 
 Run `npm test` for headless simulation tests; `npm run build` type-checks and builds the static game in `dist/`. Use `npm run preview` to serve that build.
 
-The map geometry is shared by collision, scenery and the chart. The fixed-step TypeScript simulation owns vehicle and mission state; Phaser 3 renders the scene and follows the active character or vehicle. All art is generated locally. There is no backend or save file; reloading starts a new job.
+The map geometry is shared by collision, scenery and the chart. The fixed-step TypeScript simulation owns vehicle and mission state. Phaser 3 bakes the original Pelican Service art atlas into a single island backdrop and pre-renders the coupe at 48 headings. Only nearby foreground props need additional draws to hide characters behind them. No 3D renderer, remote assets, backend or save file is required.

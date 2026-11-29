@@ -59,6 +59,7 @@ paintChart(m);
 const fixed = 1 / 60;
 class Isles extends Phaser.Scene {
   state = fresh();
+  saveRun = 'first';
   remainder = 0;
   open = false;
   queued = false;
@@ -111,7 +112,10 @@ class Isles extends Phaser.Scene {
       }
     try {
       const save = readProgress(localStorage);
-      if (save) this.state = fresh(save.stage, save.stamps);
+      if (save) {
+        this.saveRun = save.run;
+        this.state = fresh(save.stage, save.stamps);
+      }
     } catch {
       /* A fresh chapter needs no storage. */
     }
@@ -218,7 +222,9 @@ class Isles extends Phaser.Scene {
     el('resume').onclick = () => this.close();
     el('restart').onclick = () => {
       this.state = fresh();
-      this.save();
+      this.saveRun =
+        Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+      this.save(true);
       this.tipRemaining = 0;
       this.remainder = 0;
       this.close();
@@ -258,10 +264,16 @@ class Isles extends Phaser.Scene {
     const p = s.driving ? s.car : s.person;
     this.cameras.main.centerOn(p.x, p.y);
   }
-  save() {
+  save(restart = false) {
     try {
-      saveProgress(localStorage, this.state);
-      el('save-status').textContent = 'Checkpoint saved on this browser';
+      el('save-status').textContent = saveProgress(
+        localStorage,
+        this.state,
+        this.saveRun,
+        restart,
+      )
+        ? 'Checkpoint saved on this browser'
+        : 'Another tab restarted the chapter · refresh to load its checkpoint';
     } catch {
       el('save-status').textContent =
         'Storage unavailable · checkpoint lasts for this session';

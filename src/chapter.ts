@@ -45,7 +45,7 @@ export const anchors = {
 export type Stamp = (typeof sights)[number]['id'];
 export type Progress = { stage: Stage; stamps: Stamp[] };
 const saveKey = 'sold-as-is:chapter-one:v1';
-function decode(raw: string | null): Progress | undefined {
+function decode(raw: string | null): (Progress & { run: string }) | undefined {
   if (!raw) return;
   let data;
   try {
@@ -60,6 +60,7 @@ function decode(raw: string | null): Progress | undefined {
   )
     return;
   return {
+    run: typeof data.run === 'string' ? data.run : 'first',
     stage: data.stage,
     stamps: sights.filter((p) => data.stamps.includes(p.id)).map((p) => p.id),
   };
@@ -73,12 +74,21 @@ export function readProgress(storage: Pick<Storage, 'getItem'>) {
 export function saveProgress(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   p: Progress,
+  run = 'first',
+  restart = false,
 ) {
   const previous = storage.getItem(saveKey);
+  const saved = readProgress(storage);
+  if (!restart && saved && saved.run !== run) return false;
+  const stage =
+    !restart && saved && stages.indexOf(saved.stage) > stages.indexOf(p.stage)
+      ? saved.stage
+      : p.stage;
+  const stamps = restart
+    ? p.stamps
+    : [...new Set([...(saved?.stamps ?? []), ...p.stamps])];
   if (previous && decode(previous))
     storage.setItem(saveKey + ':backup', previous);
-  storage.setItem(
-    saveKey,
-    JSON.stringify({ v: 1, stage: p.stage, stamps: p.stamps }),
-  );
+  storage.setItem(saveKey, JSON.stringify({ v: 1, run, stage, stamps }));
+  return true;
 }

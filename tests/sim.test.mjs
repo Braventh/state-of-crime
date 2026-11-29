@@ -259,3 +259,26 @@ test('wheel stops, lot blocks and palm trunks are solid under their artwork', ()
       false,
     );
 });
+
+test('stale tabs cannot erase a later chapter, stamps or a deliberate restart', () => {
+  const data = new Map(),
+    storage = {
+      getItem: (k) => data.get(k),
+      setItem: (k, v) => data.set(k, v),
+    };
+  saveProgress(storage, fresh('done', ['ice']));
+  saveProgress(storage, fresh('delivery'));
+  saveProgress(storage, fresh('done', ['ferry']));
+  assert.deepEqual(readProgress(storage), {
+    run: 'first',
+    stage: 'done',
+    stamps: ['ice', 'ferry'],
+  });
+  saveProgress(storage, fresh(), 'replay', true);
+  assert.equal(saveProgress(storage, fresh('done', ['weather'])), false);
+  assert.deepEqual(readProgress(storage), {
+    run: 'replay',
+    stage: 'briefing',
+    stamps: [],
+  });
+});

@@ -47,6 +47,7 @@ class Isles extends Phaser.Scene {
   remainder = 0;
   open = false;
   queued = false;
+  tipRemaining = 0;
   car!: Phaser.GameObjects.Image;
   person!: Phaser.GameObjects.Image;
   signal!: Phaser.GameObjects.Graphics;
@@ -127,6 +128,7 @@ class Isles extends Phaser.Scene {
     el('resume').onclick = () => this.close();
     el('restart').onclick = () => {
       this.state = fresh();
+      this.tipRemaining = 0;
       this.remainder = 0;
       this.close();
       this.center();
@@ -176,7 +178,7 @@ class Isles extends Phaser.Scene {
       : 'Island field guide';
     el('dialog-body').textContent = done
       ? 'Sunday Best is back at Gullwing Yard. Both bridges are yours now. Keep exploring, or run the job again by the other crossing.'
-      : 'Walk with WASD or the arrow keys. Approach the orange coupe and press E to get in. W accelerates, S brakes or reverses, A/D steer, and Space brakes. Cross either bridge. Stop inside the marked yard bay and press E to hand over the keys.';
+      : 'Walk with WASD or the arrow keys. Press E near the coupe to get in. W is gas; hold S to brake, then reverse. A/D steer from the driver’s point of view. Space brakes. Cross either bridge, stop in the marked yard bay and press E to deliver.';
     el('resume').textContent = done ? 'Keep exploring' : 'Resume';
     el('restart').textContent = done ? 'Run it again' : 'Restart job';
     el('modal').hidden = false;
@@ -189,6 +191,8 @@ class Isles extends Phaser.Scene {
       this.queued = false;
       const before = s.stage;
       interact(s);
+      if (before === 'pickup' && s.driving) this.tipRemaining = 10;
+      if (!s.driving) this.tipRemaining = 0;
       if (before !== 'done' && s.stage === 'done') {
         this.draw(time);
         this.dialog(true);
@@ -203,6 +207,7 @@ class Isles extends Phaser.Scene {
     this.remainder += Math.min(ms / 1000, 0.1);
     while (this.remainder >= fixed) {
       step(s, i, fixed);
+      this.tipRemaining = Math.max(0, this.tipRemaining - fixed);
       this.remainder -= fixed;
     }
     const p = s.driving ? s.car : s.person,
@@ -224,6 +229,9 @@ class Isles extends Phaser.Scene {
     this.draw(time);
   }
   draw(time: number) {
+    const tip = el('driving-tip');
+    if (tip.hidden !== this.tipRemaining <= 0)
+      tip.hidden = this.tipRemaining <= 0;
     const s = this.state,
       p = s.driving ? s.car : s.person,
       t = target(s),

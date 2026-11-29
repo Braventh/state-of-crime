@@ -196,6 +196,18 @@ header button {
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
 }
+#driving-tip {
+  max-width: 34ch;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid #506560;
+  color: #f0dfba;
+  font-size: 13px;
+  line-height: 1.35;
+}
+#driving-tip b {
+  color: #ffc481;
+}
 .locale {
   bottom: 20px;
   left: 18px;

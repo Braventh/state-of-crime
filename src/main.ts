@@ -226,7 +226,7 @@ class Isles extends Phaser.Scene {
       this.replacesRun ??= this.saveRun;
       this.saveRun =
         Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
-      this.save();
+      this.save(true);
       this.tipRemaining = 0;
       this.remainder = 0;
       this.close();
@@ -266,8 +266,10 @@ class Isles extends Phaser.Scene {
     const p = s.driving ? s.car : s.person;
     this.cameras.main.centerOn(p.x, p.y);
   }
-  save() {
+  save(restart = false) {
     try {
+      // A deliberate restart replaces the currently stored run, even from an older tab.
+      if (restart) this.replacesRun = readProgress(localStorage)?.run ?? this.replacesRun;
       const saved = saveProgress(
         localStorage,
         this.state,

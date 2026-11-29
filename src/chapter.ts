@@ -75,11 +75,12 @@ export function saveProgress(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   p: Progress,
   run = 'first',
-  restart = false,
+  replacesRun?: string,
 ) {
   const previous = storage.getItem(saveKey);
   const saved = readProgress(storage);
-  if (!restart && saved && saved.run !== run) return false;
+  const restart = saved && saved.run === replacesRun;
+  if (saved && saved.run !== run && !restart) return false;
   const stage =
     !restart && saved && stages.indexOf(saved.stage) > stages.indexOf(p.stage)
       ? saved.stage

@@ -274,11 +274,30 @@ test('stale tabs cannot erase a later chapter, stamps or a deliberate restart', 
     stage: 'done',
     stamps: ['ice', 'ferry'],
   });
-  saveProgress(storage, fresh(), 'replay', true);
+  saveProgress(storage, fresh(), 'replay', 'first');
   assert.equal(saveProgress(storage, fresh('done', ['weather'])), false);
   assert.deepEqual(readProgress(storage), {
     run: 'replay',
     stage: 'briefing',
     stamps: [],
   });
+});
+
+test('a failed restart can checkpoint after storage recovers but not across another restart', () => {
+  const data = new Map();
+  let writable = true;
+  const storage = {
+    getItem: (k) => data.get(k),
+    setItem(k, v) {
+      if (!writable) throw Error('Storage unavailable');
+      data.set(k, v);
+    },
+  };
+  saveProgress(storage, fresh('done', ['ice']));
+  writable = false;
+  assert.throws(() => saveProgress(storage, fresh(), 'replay', 'first'));
+  writable = true;
+  assert.ok(saveProgress(storage, fresh('pickup'), 'replay', 'first'));
+  assert.deepEqual(readProgress(storage), { run: 'replay', stage: 'pickup', stamps: [] });
+  assert.equal(saveProgress(storage, fresh('delivery'), 'late-retry', 'first'), false);
 });

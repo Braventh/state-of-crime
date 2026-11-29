@@ -60,6 +60,7 @@ const fixed = 1 / 60;
 class Isles extends Phaser.Scene {
   state = fresh();
   saveRun = 'first';
+  replacesRun?: string;
   remainder = 0;
   open = false;
   queued = false;
@@ -222,9 +223,10 @@ class Isles extends Phaser.Scene {
     el('resume').onclick = () => this.close();
     el('restart').onclick = () => {
       this.state = fresh();
+      this.replacesRun ??= this.saveRun;
       this.saveRun =
         Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
-      this.save(true);
+      this.save();
       this.tipRemaining = 0;
       this.remainder = 0;
       this.close();
@@ -264,14 +266,16 @@ class Isles extends Phaser.Scene {
     const p = s.driving ? s.car : s.person;
     this.cameras.main.centerOn(p.x, p.y);
   }
-  save(restart = false) {
+  save() {
     try {
-      el('save-status').textContent = saveProgress(
+      const saved = saveProgress(
         localStorage,
         this.state,
         this.saveRun,
-        restart,
-      )
+        this.replacesRun,
+      );
+      if (saved) this.replacesRun = undefined;
+      el('save-status').textContent = saved
         ? 'Checkpoint saved on this browser'
         : 'Another tab restarted the chapter · refresh to load its checkpoint';
     } catch {

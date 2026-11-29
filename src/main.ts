@@ -29,6 +29,16 @@ const actions = new Set([
   'Space',
 ]);
 const held = (...codes: string[]) => codes.some((code) => keys.has(code));
+const hud = {
+  objective: el('objective'),
+  place: el('place'),
+  mode: el('mode'),
+  speed: el('speed'),
+  range: el('range'),
+};
+function setText(node: HTMLElement, value: string) {
+  if (node.textContent !== value) node.textContent = value;
+}
 const mini = el<HTMLCanvasElement>('chart').getContext('2d')!;
 const baseMap = document.createElement('canvas');
 baseMap.width = 190;
@@ -56,6 +66,8 @@ class Isles extends Phaser.Scene {
   open = false;
   queued = false;
   tipRemaining = 0;
+  idleMs = 0;
+  chartKey = '';
   car!: Phaser.GameObjects.Image;
   person!: Phaser.GameObjects.Image;
   signal!: Phaser.GameObjects.Graphics;
@@ -101,6 +113,7 @@ class Isles extends Phaser.Scene {
     };
     resize();
     this.scale.on('resize', resize);
+    window.addEventListener('resize', () => this.wake());
     const use = () => {
       if (!this.open) this.queued = true;
     };
@@ -120,6 +133,7 @@ class Isles extends Phaser.Scene {
       e.preventDefault();
       if (e.code === 'KeyE' && !e.repeat) use();
       keys.add(e.code);
+      this.wake();
     });
     window.addEventListener('keyup', (e) => keys.delete(e.code));
     const loseFocus = () => {
@@ -128,7 +142,11 @@ class Isles extends Phaser.Scene {
       this.remainder = 0;
     };
     window.addEventListener('blur', loseFocus);
-    document.addEventListener('visibilitychange', loseFocus);
+    document.addEventListener('visibilitychange', () => {
+      loseFocus();
+      if (document.hidden) this.game.loop.sleep();
+      else this.wake();
+    });
     el('game').addEventListener('pointerdown', () =>
       el('game').focus({ preventScroll: true }),
     );
@@ -151,6 +169,7 @@ class Isles extends Phaser.Scene {
         btn.setPointerCapture(e.pointerId);
         if (key === 'KeyE') use();
         else keys.add(key);
+        this.wake();
       };
       btn.onpointerup =
         btn.onpointercancel =
@@ -166,12 +185,21 @@ class Isles extends Phaser.Scene {
     const p = s.driving ? s.car : s.person;
     this.cameras.main.centerOn(p.x, p.y);
   }
+  wake() {
+    if (this.open || document.hidden) return;
+    this.idleMs = 0;
+    if (!this.game.loop.running) {
+      this.game.loop.resetDelta();
+      this.game.loop.wake();
+    }
+  }
   close() {
     this.open = false;
     el('modal').hidden = true;
     keys.clear();
     this.queued = false;
     el('game').focus({ preventScroll: true });
+    this.wake();
   }
   dialog(done: boolean) {
     this.open = true;
@@ -191,6 +219,7 @@ class Isles extends Phaser.Scene {
     el('restart').textContent = done ? 'Run it again' : 'Restart job';
     el('modal').hidden = false;
     el('resume').focus({ preventScroll: true });
+    this.game.loop.sleep();
   }
   update(time: number, ms: number) {
     if (this.open || document.hidden) return;
@@ -235,6 +264,10 @@ class Isles extends Phaser.Scene {
       ),
     );
     this.draw(time);
+    // Leave the final canvas on screen once input, the tip and camera easing settle.
+    this.idleMs =
+      i.x || i.y || s.car.v || this.tipRemaining ? 0 : this.idleMs + ms;
+    if (this.idleMs > 1000) this.game.loop.sleep();
   }
   draw(time: number) {
     const tip = el('driving-tip');
@@ -270,9 +303,7 @@ class Isles extends Phaser.Scene {
         .setPosition(b.x, b.y - 39)
         .setVisible(true);
     }
-    const message = objective(s);
-    if (el('objective').textContent !== message)
-      el('objective').textContent = message;
+    setText(hud.objective, objective(s));
     const place =
       p.x < 730
         ? 'Pelican Service'
@@ -281,11 +312,34 @@ class Isles extends Phaser.Scene {
           : p.y < (spans[0] + spans[1]) / 2
             ? 'North Span'
             : 'South Span';
-    el('place').textContent = place;
-    el('mode').textContent = s.driving ? 'SUNDAY BEST' : 'ON FOOT';
-    el('speed').textContent = String(
-      s.driving ? Math.round(Math.abs(s.car.v) * 0.23) : 0,
-    ).padStart(2, '0');
+    setText(hud.place, place);
+    setText(hud.mode, s.driving ? 'SUNDAY BEST' : 'ON FOOT');
+    setText(
+      hud.speed,
+      String(s.driving ? Math.round(Math.abs(s.car.v) * 0.23) : 0).padStart(
+        2,
+        '0',
+      ),
+    );
+    setText(
+      hud.range,
+      t
+        ? (s.driving ? 'YARD' : 'COUPE') +
+            ' / ' +
+            Math.round(dist(p, t) / 4) +
+            ' YD'
+        : 'FREE ROAM',
+    );
+    const angle = s.driving ? s.car.a : s.facing;
+    const chartKey = [
+      Math.round(p.x * mx),
+      Math.round(p.y * my),
+      Math.round(angle * 32),
+      t?.x,
+      t?.y,
+    ].join(':');
+    if (this.chartKey === chartKey) return;
+    this.chartKey = chartKey;
     mini.drawImage(baseMap, 0, 0);
     if (t) {
       const x = t.x * mx,
@@ -300,7 +354,7 @@ class Isles extends Phaser.Scene {
     }
     mini.save();
     mini.translate(p.x * mx, p.y * my);
-    mini.rotate(s.driving ? s.car.a : s.facing);
+    mini.rotate(angle);
     mini.strokeStyle = '#172e31';
     mini.lineWidth = 1.5;
     mini.fillStyle = '#fff1d4';
@@ -313,12 +367,6 @@ class Isles extends Phaser.Scene {
     mini.fill();
     mini.stroke();
     mini.restore();
-    el('range').textContent = t
-      ? (s.driving ? 'YARD' : 'COUPE') +
-        ' / ' +
-        Math.round(dist(p, t) / 4) +
-        ' YD'
-      : 'FREE ROAM';
   }
 }
 new Phaser.Game({

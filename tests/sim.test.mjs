@@ -109,6 +109,18 @@ test('cursor steering takes the short turn across ±π', () => {
   tick(s, { ...idle, y: -1, aim: { x: s.car.x - 100, y: s.car.y - 2 } });
   assert.ok(s.car.a > Math.PI && s.car.a < Math.PI + 0.03);
 });
+test('releasing Up lets the coupe coast straight while the cursor moves', () => {
+  const s = collect();
+  const ahead = { x: s.car.x + 100, y: s.car.y };
+  for (let n = 0; n < 24; n++) tick(s, { ...idle, y: -1, aim: ahead });
+  const rolling = { ...s.car };
+  const turn = { x: s.car.x, y: s.car.y - 80 };
+  tick(s, { ...idle, aim: turn });
+  assert.equal(s.car.a, rolling.a);
+  assert.ok(s.car.x > rolling.x && s.car.v < rolling.v);
+  tick(s, { ...idle, y: -1, aim: turn });
+  assert.ok(s.car.a < rolling.a);
+});
 test('reverse backs away from the cursor; Space stops with the cursor active', () => {
   const s = collect();
   const startX = s.car.x;

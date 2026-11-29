@@ -105,7 +105,7 @@ export function step(s: State, i: Input, dt: number) {
   const c = s.car;
   let throttle = -i.y;
   let brake = i.brake;
-  if (i.aim && !i.x && !brake && (throttle || c.v)) {
+  if (i.aim && !i.x && !brake && throttle) {
     const dx = i.aim.x - c.x,
       dy = i.aim.y - c.y;
     const room = Math.hypot(dx, dy) - aimRadius;

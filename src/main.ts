@@ -132,6 +132,7 @@ class Isles extends Phaser.Scene {
   person!: CharacterView;
   street = createStreet(streetRoutes);
   combat = freshCombat();
+  savedPockets = { ...this.combat.inventory };
   crashes = new Crashes();
   residents = new Map<string, CharacterView>();
   liveIds = new Set<string>();
@@ -192,6 +193,7 @@ class Isles extends Phaser.Scene {
     try {
       this.state = fresh(loadNotes(localStorage));
       this.combat = freshCombat(loadInventory(localStorage));
+      this.savedPockets = { ...this.combat.inventory };
     } catch {
       /* Free roam works without storage. */
     }
@@ -574,7 +576,8 @@ class Isles extends Phaser.Scene {
     }
     if (pockets.cash !== cash || pockets.rounds !== rounds) {
       try {
-        storeInventory(localStorage, pockets);
+        this.savedPockets = storeInventory(localStorage, this.savedPockets, pockets);
+        Object.assign(pockets, this.savedPockets);
       } catch {
         /* Keep pockets for this session. */
       }

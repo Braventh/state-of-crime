@@ -7,6 +7,9 @@
 | Walk or drive in screen directions                                 | WASD / arrows; hold two for diagonals |
 | Coast straight                                                     | Release directional input             |
 | Brake                                                              | Space                                 |
+| Run on foot                                                        | Hold Shift while moving               |
+| Equip fists, club or pistol                                        | 1 / 2 / 3, or touch Gear              |
+| Attack ahead, or aim at a spot                                     | F / Attack, or click / tap the scene  |
 | Enter or leave a stopped car, read a field note, or use the garage | E                                     |
 | Pause and open the island chart                                    | Escape / Field Guide                  |
 
@@ -15,6 +18,8 @@ Turns are tighter at low speed and wider at high speed. The default needs no mou
 Refresh or choose **Return to Pelican** to start beside the coupe. Landmarks already discovered are remembered locally. A save from the parked Lot Lizard chapter contributes valid field notes only: its stage and checkpoint never resume the mission, and the original save is left intact.
 
 ## Run locally
+
+Wagons, cabs, marked cruisers and foot patrols share the five keys. Residents may flee or fight back. Actor poses, traffic, combat effects and sea crests all follow the scene clock. At rest the island runs at eight ambient frames per second for up to one minute, then sleeps until input; reduced motion skips that ambient interval. The Field Guide and hidden tabs stop the loop immediately. See [the island design and visual sources](ISLANDS.md) for the road route and original geography.
 
 Use Node.js 22.18+ and npm.
 

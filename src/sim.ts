@@ -2,6 +2,7 @@ import {
   ledger,
   sights,
   pickup,
+  start,
   dropCenter,
   paved,
   walkable,
@@ -26,9 +27,11 @@ export type Input = {
   brake: boolean;
   mode?: DriveMode;
   aim?: Point;
+  run?: boolean;
 };
+type Occupied = (p: Point, radius: number) => boolean;
 export const fresh = (stamps: Stamp[] = []): State => ({
-  person: { x: pickup.x + 26, y: pickup.y + 5 },
+  person: { ...start },
   facing: 0,
   car: {
     ...pickup,
@@ -41,23 +44,20 @@ export const fresh = (stamps: Stamp[] = []): State => ({
   mileage: 0,
 });
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-export function fits(c: Car) {
-  return [-11, 0, 11].every((d) =>
-    walkable(
-      { x: c.x + Math.cos(c.a) * d, y: c.y + Math.sin(c.a) * d },
-      7,
-      false,
-    ),
-  );
+export function fits(c: Car, occupied?: Occupied) {
+  return [-11, 0, 11].every((d) => {
+    const p = { x: c.x + Math.cos(c.a) * d, y: c.y + Math.sin(c.a) * d };
+    return walkable(p, 7, false) && !occupied?.(p, 7);
+  });
 }
-function exitPosition(c: Car) {
+function exitPosition(c: Car, occupied?: Occupied) {
   for (const off of [-Math.PI / 2, Math.PI / 2, Math.PI, 0]) {
     const d = Math.abs(Math.cos(off)) > 0.8 ? 34 : 24;
     const p = {
       x: c.x + Math.cos(c.a + off) * d,
       y: c.y + Math.sin(c.a + off) * d,
     };
-    if (walkable(p, 6)) return p;
+    if (walkable(p, 6) && !occupied?.(p, 6)) return p;
   }
 }
 export function objective(s: State) {
@@ -77,7 +77,7 @@ export function prompt(s: State) {
   if (Math.abs(s.car.v) > 19) return '';
   return 'Exit vehicle';
 }
-export function interact(s: State): boolean {
+export function interact(s: State, occupied?: Occupied): boolean {
   if (!prompt(s)) return false;
   const site = nearbySight(s);
   if (site && !s.stamps.includes(site.id)) {
@@ -91,7 +91,7 @@ export function interact(s: State): boolean {
     return true;
   }
   if (s.driving) {
-    const p = exitPosition(s.car);
+    const p = exitPosition(s.car, occupied);
     if (!p) return false;
     s.car.v = 0;
     s.person = p;
@@ -105,18 +105,26 @@ export function interact(s: State): boolean {
 const brakeRate = 450;
 const aimRadius = 12;
 const retreat = 36;
-function needsBackOut(c: Car, heading: number, maxTurn: number) {
+function needsBackOut(
+  c: Car,
+  heading: number,
+  maxTurn: number,
+  occupied?: Occupied,
+) {
   const delta = heading - c.a;
   const error = Math.atan2(Math.sin(delta), Math.cos(delta));
   // Only sweep the stationary part of the turn. Once facing forward the
   // car can pull clear; demanding a full pivot would reverse unnecessarily.
   const sweep = Math.max(0, Math.abs(error) - Math.PI / 2);
   for (let turn = maxTurn; turn <= sweep + maxTurn; turn += maxTurn) {
-    if (fits({ ...c, a: c.a + Math.sign(error) * turn })) continue;
+    if (fits({ ...c, a: c.a + Math.sign(error) * turn }, occupied)) continue;
     // Don't start reversing into a second obstacle.
     for (let d = 1; d <= retreat; d++) {
       if (
-        !fits({ ...c, x: c.x - d * Math.cos(c.a), y: c.y - d * Math.sin(c.a) })
+        !fits(
+          { ...c, x: c.x - d * Math.cos(c.a), y: c.y - d * Math.sin(c.a) },
+          occupied,
+        )
       )
         return false;
     }
@@ -124,23 +132,29 @@ function needsBackOut(c: Car, heading: number, maxTurn: number) {
   }
   return false;
 }
-function turnToward(c: Car, heading: number, maxTurn: number) {
+function turnToward(
+  c: Car,
+  heading: number,
+  maxTurn: number,
+  occupied?: Occupied,
+) {
   const delta = heading - c.a;
   const error = Math.atan2(Math.sin(delta), Math.cos(delta));
   const a = c.a + Math.max(-maxTurn, Math.min(maxTurn, error));
-  if (fits({ ...c, a })) c.a = a;
+  if (fits({ ...c, a }, occupied)) c.a = a;
   return error;
 }
-export function step(s: State, i: Input, dt: number) {
+export function step(s: State, i: Input, dt: number, occupied?: Occupied) {
   if (dt <= 0) return;
   if (!s.driving) {
     if (!i.x && !i.y) return;
     const len = Math.hypot(i.x, i.y),
       a = Math.atan2(i.y, i.x),
-      speed = 113;
+      speed = i.run ? 166 : 113;
     const x = s.person.x + (speed * dt * i.x) / len,
       y = s.person.y + (speed * dt * i.y) / len;
-    const clear = (p: Point) => walkable(p, 6) && dist(p, s.car) > 17;
+    const clear = (p: Point) =>
+      walkable(p, 6) && dist(p, s.car) > 17 && !occupied?.(p, 6);
     if (clear({ x, y: s.person.y })) s.person.x = x;
     if (clear({ x: s.person.x, y })) s.person.y = y;
     s.facing = a;
@@ -166,13 +180,13 @@ export function step(s: State, i: Input, dt: number) {
         if (
           c.v === 0 &&
           alignment < -0.01 &&
-          needsBackOut(c, heading, maxTurn)
+          needsBackOut(c, heading, maxTurn, occupied)
         ) {
           s.backOut = { heading, until: s.mileage + retreat };
           throttle = -1;
         } else {
           s.backOut = undefined;
-          turnToward(c, heading, maxTurn);
+          turnToward(c, heading, maxTurn, occupied);
           throttle = Math.max(0, alignment);
         }
       }
@@ -183,7 +197,7 @@ export function step(s: State, i: Input, dt: number) {
     const room = Math.hypot(dx, dy) - aimRadius;
     let error = 0;
     if (room > 0) {
-      error = turnToward(c, Math.atan2(dy, dx), 5 * dt);
+      error = turnToward(c, Math.atan2(dy, dx), 5 * dt, occupied);
     }
     // Turn before pulling away; slow down in time for a nearby pointer.
     const stoppingDistance = Math.max(c.v, 0) ** 2 / (2 * brakeRate);
@@ -211,11 +225,11 @@ export function step(s: State, i: Input, dt: number) {
         Math.min(1, Math.abs(c.v) / 65) *
         (i.brake ? 2.8 : 2.0) *
         dt;
-    if (fits({ ...c, a })) c.a = a;
+    if (fits({ ...c, a }, occupied)) c.a = a;
   }
   const x = c.x + Math.cos(c.a) * c.v * dt,
     y = c.y + Math.sin(c.a) * c.v * dt;
-  if (fits({ ...c, x, y })) {
+  if (fits({ ...c, x, y }, occupied)) {
     s.mileage += Math.hypot(x - c.x, y - c.y);
     c.x = x;
     c.y = y;

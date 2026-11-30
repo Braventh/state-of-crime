@@ -360,6 +360,11 @@ button[data-key] {
   height: 39px;
   min-width: 44px;
 }
+#touch.in-car [data-key='Gear'],
+#touch.in-car [data-key='KeyF'],
+#touch:not(.in-car) [data-key='Space'] {
+  display: none;
+}
 @media (pointer: coarse) {
   #touch {
     display: flex;

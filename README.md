@@ -6,15 +6,17 @@
 2. Drive Sunday Best via the short North Span or the longer South Span through Lowhook Key and Tide Cut. Park in the striped bay at Gullwing Yard.
 3. Get out and sign the office ledger. The garage can now recall the car to its bay. Explore Squall Watch, Cracked Ice Works and Latch Ferry to collect three optional field notes.
 
-| Action                                          | Control               |
-| ----------------------------------------------- | --------------------- |
-| Walk                                            | WASD or arrow keys    |
-| Drive toward the cursor                         | Point and hold ↑ or W |
-| Steer without a mouse                           | ←/→ or A/D            |
-| Accelerate / brake, then reverse                | W / S or up / down    |
-| Brake                                           | Space                 |
-| Enter, exit, or deliver a nearly stationary car | E                     |
-| Pause / resume                                  | Escape or Field Guide |
+| Action                                          | Control                  |
+| ----------------------------------------------- | ------------------------ |
+| Walk                                            | WASD or arrow keys       |
+| Drive toward a screen direction (default)       | WASD or arrow keys       |
+| Aim diagonally                                  | Two directions, e.g. W+D |
+| Coast straight                                  | Release the directions   |
+| Brake                                           | Space                    |
+| Enter, exit, or deliver a nearly stationary car | E                        |
+| Pause / resume                                  | Escape or Field Guide    |
+
+Screen-direction driving turns the coupe gradually toward the held keys, tighter at low speed and wider at high speed. The pointer has no effect. For the previous handling, select **Cursor steering** in the Field Guide: point and hold W/↑ to drive; S/↓ brakes then reverses, and A/D can steer manually. The selection stays on this browser when storage is available.
 
 Touch devices get directional, brake and use buttons. The chart shows your heading and the current target; distance is straight-line distance, not a prescribed route. The Field Guide has a full island chart and checkpoint retry. Story milestones and discoveries save locally in this browser. Restart job starts a new chapter; refreshing resumes the last checkpoint, not the exact parking spot.
 

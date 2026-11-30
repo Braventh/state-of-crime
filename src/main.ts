@@ -16,6 +16,7 @@ import {
   prompt,
   interact,
   objective,
+  type DriveMode,
 } from './sim.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
@@ -57,6 +58,13 @@ const m = baseMap.getContext('2d')!,
   my = 108 / HEIGHT;
 paintChart(m);
 const fixed = 1 / 60;
+const drivePreference = 'sold-as-is:drive-mode';
+const drivingTips = {
+  screen:
+    'WASD or arrows aim the car in screen directions. Hold two for diagonals. Release to coast; Space brakes.',
+  cursor:
+    'Point and hold ↑ / W to drive. Hold ↓ / S to brake then reverse. A/D steers without a pointer. Space brakes.',
+};
 class Isles extends Phaser.Scene {
   state = fresh();
   saveRun = 'first';
@@ -67,6 +75,7 @@ class Isles extends Phaser.Scene {
   tipRemaining = 0;
   idleMs = 0;
   chartKey = '';
+  driveMode: DriveMode = 'screen';
   cursor?: { x: number; y: number };
   aim = new Phaser.Math.Vector2();
   car!: Phaser.GameObjects.Image;
@@ -206,7 +215,12 @@ class Isles extends Phaser.Scene {
       else this.wake();
     });
     const trackMouse = (e: PointerEvent) => {
-      if (e.pointerType === 'mouse' && !this.open)
+      if (
+        e.pointerType === 'mouse' &&
+        this.driveMode === 'cursor' &&
+        this.state.driving &&
+        !this.open
+      )
         this.cursor = { x: e.clientX, y: e.clientY };
     };
     const canvas = this.game.canvas;
@@ -220,6 +234,25 @@ class Isles extends Phaser.Scene {
       el('game').focus({ preventScroll: true }),
     );
     el('help').onclick = () => this.dialog(false);
+    const select = el<HTMLSelectElement>('drive-mode');
+    try {
+      if (localStorage.getItem(drivePreference) === 'cursor')
+        this.driveMode = 'cursor';
+    } catch {
+      /* Storage is optional. */
+    }
+    select.value = this.driveMode;
+    this.controlsCopy();
+    select.onchange = () => {
+      this.driveMode = select.value === 'cursor' ? 'cursor' : 'screen';
+      this.cursor = undefined;
+      this.controlsCopy();
+      try {
+        localStorage.setItem(drivePreference, this.driveMode);
+      } catch {
+        /* Session only. */
+      }
+    };
     el('resume').onclick = () => this.close();
     el('restart').onclick = () => {
       this.state = fresh();
@@ -269,7 +302,8 @@ class Isles extends Phaser.Scene {
   save(restart = false) {
     try {
       // A deliberate restart replaces the currently stored run, even from an older tab.
-      if (restart) this.replacesRun = readProgress(localStorage)?.run ?? this.replacesRun;
+      if (restart)
+        this.replacesRun = readProgress(localStorage)?.run ?? this.replacesRun;
       const saved = saveProgress(
         localStorage,
         this.state,
@@ -301,6 +335,25 @@ class Isles extends Phaser.Scene {
     el('game').focus({ preventScroll: true });
     this.wake();
   }
+  controlsCopy() {
+    const cursor = this.driveMode === 'cursor',
+      tip = drivingTips[this.driveMode];
+    el('tip-text').textContent = tip;
+    el('drive-keys').textContent = cursor ? '↑ / W' : 'WASD / ARROWS';
+    el('drive-caption').textContent = cursor
+      ? 'Drive toward cursor'
+      : 'Drive in screen directions';
+    el('game').setAttribute(
+      'aria-label',
+      'Rattlechain Isles. Walk with WASD or arrows. ' +
+        tip +
+        ' E to interact; Escape for the Field Guide.',
+    );
+    el('dialog-body').textContent =
+      'Walk with WASD or arrows. Press E near Sunday Best to get in. ' +
+      tip +
+      ' Cross either bridge, brake in the striped bay and press E to deliver.';
+  }
   dialog(done: boolean) {
     this.open = true;
     this.cursor = undefined;
@@ -313,9 +366,11 @@ class Isles extends Phaser.Scene {
     el('dialog-title').textContent = done
       ? 'Gullwing is yours.'
       : 'Island field guide';
-    el('dialog-body').textContent = done
-      ? 'Lot Lizard complete. Romy Pike signed Sunday Best into Gullwing Garage. The ledger shows two deposits for Lot 09, both in Kit’s handwriting. Keep the keys: return to the yard office to call the coupe home, or collect the three field notes on the chart.'
-      : 'Walk with WASD or the arrow keys. Press E near the coupe to get in. Point where you want to go and hold ↑ or W to drive. Hold ↓ or S to brake, then reverse. Space brakes without reversing. You can also steer with ←/→, A/D or the touch buttons. Cross either bridge, stop in the marked yard bay and press E to deliver.';
+    el('drive-setting').hidden = done;
+    if (done)
+      el('dialog-body').textContent =
+        'Lot Lizard complete. Romy Pike signed Sunday Best into Gullwing Garage. The ledger shows two deposits for Lot 09, both in Kit’s handwriting. Keep the keys: return to the yard office to call the coupe home, or collect the three field notes on the chart.';
+    else this.controlsCopy();
     el('resume').textContent = done ? 'Keep exploring' : 'Resume';
     el('restart').textContent = done ? 'Run it again' : 'Restart job';
     el('checkpoint').hidden = done;
@@ -353,8 +408,9 @@ class Isles extends Phaser.Scene {
       x: Number(held('ArrowRight', 'KeyD')) - Number(held('ArrowLeft', 'KeyA')),
       y: Number(held('ArrowDown', 'KeyS')) - Number(held('ArrowUp', 'KeyW')),
       brake: held('Space'),
+      mode: this.driveMode,
       aim:
-        s.driving && this.cursor
+        s.driving && this.driveMode === 'cursor' && this.cursor
           ? this.cameras.main.getWorldPoint(
               this.scale.transformX(this.cursor.x + window.scrollX),
               this.scale.transformY(this.cursor.y + window.scrollY),

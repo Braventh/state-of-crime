@@ -62,21 +62,22 @@ function driveTo(s, goal, cursor) {
   for (let n = 0; n < 2600; n++) {
     if (dist(s.car, goal) < 14) return;
     if (cursor) {
-      tick(s, { ...idle, y: -1, aim: goal });
+      tick(s, { ...idle, mode: 'cursor', y: -1, aim: goal });
       assert.ok(fits(s.car));
       continue;
     }
     const wanted = Math.atan2(goal.y - s.car.y, goal.x - s.car.x);
-    const delta = Math.atan2(
-      Math.sin(wanted - s.car.a),
-      Math.cos(wanted - s.car.a),
+    const heading = Math.round(wanted / (Math.PI / 4)) * (Math.PI / 4);
+    tick(
+      s,
+      s.car.v > 78
+        ? idle
+        : {
+            ...idle,
+            x: Math.round(Math.cos(heading)),
+            y: Math.round(Math.sin(heading)),
+          },
     );
-    const cruise = Math.abs(delta) > 0.65 ? 46 : 97;
-    tick(s, {
-      x: Math.abs(delta) < 0.03 ? 0 : Math.sign(delta),
-      y: s.car.v < cruise ? -1 : 0,
-      brake: false,
-    });
     assert.ok(fits(s.car));
   }
   assert.fail(
@@ -89,7 +90,7 @@ function driveTo(s, goal, cursor) {
 
 for (const y of spans) {
   for (const cursor of [false, true]) {
-    test(`bridge at ${y}: pickup and delivery with ${cursor ? 'cursor + Up' : 'keyboard steering'}`, () => {
+    test(`bridge at ${y}: pickup and delivery with ${cursor ? 'cursor + Up' : 'screen directions'}`, () => {
       const s = collect();
       for (const p of [
         { x: westX, y: 555 },
@@ -122,9 +123,10 @@ test('pointing alone does not move the coupe; holding Up turns toward the cursor
   const s = collect();
   const parked = { ...s.car };
   const aim = { x: s.car.x - 45, y: s.car.y };
-  for (let n = 0; n < 10; n++) tick(s, { ...idle, aim });
+  for (let n = 0; n < 10; n++) tick(s, { ...idle, mode: 'cursor', aim });
   assert.deepEqual(s.car, parked);
-  for (let n = 0; n < 240; n++) tick(s, { ...idle, y: -1, aim });
+  for (let n = 0; n < 240; n++)
+    tick(s, { ...idle, mode: 'cursor', y: -1, aim });
   assert.ok(s.car.x < parked.x - 30);
   assert.ok(dist(s.car, aim) <= 12);
   assert.equal(s.car.v, 0, 'no circling once the cursor is under the car');
@@ -132,28 +134,35 @@ test('pointing alone does not move the coupe; holding Up turns toward the cursor
 test('cursor steering takes the short turn across ±π', () => {
   const s = collect();
   s.car.a = Math.PI - 0.02;
-  tick(s, { ...idle, y: -1, aim: { x: s.car.x - 100, y: s.car.y - 2 } });
+  tick(s, {
+    ...idle,
+    mode: 'cursor',
+    y: -1,
+    aim: { x: s.car.x - 100, y: s.car.y - 2 },
+  });
   assert.ok(s.car.a > Math.PI && s.car.a < Math.PI + 0.03);
 });
 test('releasing Up lets the coupe coast straight while the cursor moves', () => {
   const s = collect();
   const ahead = { x: s.car.x + 100, y: s.car.y };
-  for (let n = 0; n < 24; n++) tick(s, { ...idle, y: -1, aim: ahead });
+  for (let n = 0; n < 24; n++)
+    tick(s, { ...idle, mode: 'cursor', y: -1, aim: ahead });
   const rolling = { ...s.car };
   const turn = { x: s.car.x, y: s.car.y - 80 };
-  tick(s, { ...idle, aim: turn });
+  tick(s, { ...idle, mode: 'cursor', aim: turn });
   assert.equal(s.car.a, rolling.a);
   assert.ok(s.car.x > rolling.x && s.car.v < rolling.v);
-  tick(s, { ...idle, y: -1, aim: turn });
+  tick(s, { ...idle, mode: 'cursor', y: -1, aim: turn });
   assert.ok(s.car.a < rolling.a);
 });
 test('reverse backs away from the cursor; Space stops with the cursor active', () => {
   const s = collect();
   const startX = s.car.x;
   const aim = { x: startX + 80, y: s.car.y };
-  for (let n = 0; n < 24; n++) tick(s, { ...idle, y: 1, aim });
+  for (let n = 0; n < 24; n++) tick(s, { ...idle, mode: 'cursor', y: 1, aim });
   assert.ok(s.car.v < 0 && s.car.x < startX);
-  for (let n = 0; n < 24; n++) tick(s, { ...idle, y: -1, brake: true, aim });
+  for (let n = 0; n < 24; n++)
+    tick(s, { ...idle, mode: 'cursor', y: -1, brake: true, aim });
   assert.equal(s.car.v, 0);
 });
 test('leaving the coupe before delivery keeps the job active', () => {
@@ -232,13 +241,55 @@ test('chapter checkpoints restore valid actors and completion; notes count only 
     sights.map((p) => p.id),
   );
 });
-test('braking stops without reversing; downward throttle reverses', () => {
+test('screen controls coast straight; Space stops without reversing', () => {
   const s = collect();
-  for (let n = 0; n < 50; n++) tick(s, { ...idle, y: -1 });
+  for (let n = 0; n < 24; n++) tick(s, { ...idle, x: 1 });
+  const moving = { ...s.car };
+  tick(s);
+  assert.equal(s.car.a, moving.a);
+  assert.ok(s.car.x > moving.x && s.car.v < moving.v);
   for (let n = 0; n < 90; n++) tick(s, { ...idle, brake: true });
   assert.equal(s.car.v, 0);
-  tick(s, { ...idle, y: 1 });
-  assert.ok(s.car.v < 0);
+});
+test('screen directions select eight absolute headings, at equal speed when aligned', () => {
+  for (const x of [-1, 0, 1])
+    for (const y of [-1, 0, 1]) {
+      if (!x && !y) continue;
+      const s = fresh('delivery');
+      const angle = Math.atan2(y, x);
+      s.car.a = angle + Math.PI / 2;
+      for (let n = 0; n < 34; n++) tick(s, { ...idle, x, y });
+      assert.ok(
+        Math.abs(Math.sin(s.car.a - angle)) < 1e-6 &&
+          Math.cos(s.car.a - angle) > 0.99,
+      );
+      s.car.a = angle;
+      s.car.v = 0;
+      const initial = { ...s.car };
+      for (let n = 0; n < 12; n++) tick(s, { ...idle, x, y });
+      assert.ok(Math.abs(s.car.v - 32.8) < 1e-6);
+      assert.ok(Math.abs(dist(s.car, initial) - 3.55333333) < 1e-5);
+    }
+});
+test('turning is gradual and slower at speed; default ignores a pointer on the hood', () => {
+  const slow = fresh('delivery'),
+    fast = fresh('delivery');
+  fast.car.v = 170;
+  const straight = structuredClone(fast);
+  tick(slow, { ...idle, y: -1 });
+  tick(fast, { ...idle, y: -1 });
+  assert.ok(slow.car.a < fast.car.a && fast.car.a < 0 && slow.car.a > -0.2);
+  const withPointer = structuredClone(straight);
+  for (let n = 0; n < 15; n++) {
+    tick(withPointer, {
+      ...idle,
+      x: 1,
+      aim: { x: withPointer.car.x, y: withPointer.car.y },
+    });
+    tick(straight, { ...idle, x: 1 });
+  }
+  assert.deepEqual(withPointer.car, straight.car);
+  assert.ok(straight.car.v > 170);
 });
 test('the coupe stops at the raised Pelican Service lot block at 27 mph', () => {
   const s = collect(),
@@ -249,7 +300,7 @@ test('the coupe stops at the raised Pelican Service lot block at 27 mph', () => 
     a: Math.PI / 2,
     v: 117,
   });
-  for (let n = 0; n < 90; n++) tick(s, { ...idle, y: -1 });
+  for (let n = 0; n < 90; n++) tick(s, { ...idle, y: 1 });
   assert.ok(s.car.y > b.y - 25 && s.car.y < b.y);
   assert.equal(s.car.v, 0);
   assert.ok(fits(s.car));
@@ -302,6 +353,13 @@ test('a failed restart can checkpoint after storage recovers but not across anot
   assert.throws(() => saveProgress(storage, fresh(), 'replay', 'first'));
   writable = true;
   assert.ok(saveProgress(storage, fresh('pickup'), 'replay', 'first'));
-  assert.deepEqual(readProgress(storage), { run: 'replay', stage: 'pickup', stamps: [] });
-  assert.equal(saveProgress(storage, fresh('delivery'), 'late-retry', 'first'), false);
+  assert.deepEqual(readProgress(storage), {
+    run: 'replay',
+    stage: 'pickup',
+    stamps: [],
+  });
+  assert.equal(
+    saveProgress(storage, fresh('delivery'), 'late-retry', 'first'),
+    false,
+  );
 });

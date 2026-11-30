@@ -22,7 +22,14 @@ export type State = {
   note: string;
   mileage: number;
 };
-export type Input = { x: number; y: number; brake: boolean; aim?: Point };
+export type DriveMode = 'screen' | 'cursor';
+export type Input = {
+  x: number;
+  y: number;
+  brake: boolean;
+  mode?: DriveMode;
+  aim?: Point;
+};
 export const fresh = (
   stage: Stage = 'briefing',
   stamps: Stamp[] = [],
@@ -149,6 +156,13 @@ export function targetName(s: State) {
 }
 const brakeRate = 450;
 const aimRadius = 12;
+function turnToward(c: Car, heading: number, maxTurn: number) {
+  const delta = heading - c.a;
+  const error = Math.atan2(Math.sin(delta), Math.cos(delta));
+  const a = c.a + Math.max(-maxTurn, Math.min(maxTurn, error));
+  if (fits({ ...c, a })) c.a = a;
+  return error;
+}
 export function step(s: State, i: Input, dt: number) {
   if (!s.driving) {
     if (!i.x && !i.y) return;
@@ -166,17 +180,21 @@ export function step(s: State, i: Input, dt: number) {
   const c = s.car;
   let throttle = -i.y;
   let brake = i.brake;
-  if (i.aim && !i.x && !brake && throttle) {
+  if (i.mode !== 'cursor') {
+    throttle = 0;
+    if ((i.x || i.y) && !brake) {
+      const speed = Math.min(1, Math.abs(c.v) / 246);
+      const error = turnToward(c, Math.atan2(i.y, i.x), (6 - 3.3 * speed) * dt);
+      // Ease off through hairpins; a stopped car turns before pulling away.
+      throttle = Math.max(0, Math.cos(error));
+    }
+  } else if (i.aim && !i.x && !brake && throttle) {
     const dx = i.aim.x - c.x,
       dy = i.aim.y - c.y;
     const room = Math.hypot(dx, dy) - aimRadius;
     let error = 0;
     if (room > 0) {
-      const delta = Math.atan2(dy, dx) - c.a;
-      error = Math.atan2(Math.sin(delta), Math.cos(delta));
-      const maxTurn = 5 * dt;
-      const a = c.a + Math.max(-maxTurn, Math.min(maxTurn, error));
-      if (fits({ ...c, a })) c.a = a;
+      error = turnToward(c, Math.atan2(dy, dx), 5 * dt);
     }
     // Turn before pulling away; slow down in time for a nearby pointer.
     const stoppingDistance = Math.max(c.v, 0) ** 2 / (2 * brakeRate);
@@ -196,14 +214,16 @@ export function step(s: State, i: Input, dt: number) {
   }
   const limit = paved(c) ? 246 : 117;
   c.v = Math.max(-86, Math.min(limit, c.v));
-  const a =
-    c.a +
-    i.x *
-      Math.sign(c.v) *
-      Math.min(1, Math.abs(c.v) / 65) *
-      (i.brake ? 2.8 : 2.0) *
-      dt;
-  if (i.x && fits({ ...c, a })) c.a = a;
+  if (i.mode === 'cursor' && i.x) {
+    const a =
+      c.a +
+      i.x *
+        Math.sign(c.v) *
+        Math.min(1, Math.abs(c.v) / 65) *
+        (i.brake ? 2.8 : 2.0) *
+        dt;
+    if (fits({ ...c, a })) c.a = a;
+  }
   const x = c.x + Math.cos(c.a) * c.v * dt,
     y = c.y + Math.sin(c.a) * c.v * dt;
   if (fits({ ...c, x, y })) {

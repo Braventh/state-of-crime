@@ -303,6 +303,20 @@ kbd {
 .dialog-actions {
   gap: 10px;
 }
+#drive-setting:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font: bold 12px monospace;
+}
+#drive-mode {
+  padding: 5px 8px;
+  color: #fff2cf;
+  background: #203734;
+  border: 1px solid #909b7f;
+}
 .dialog-actions button {
   padding: 10px;
   font-size: 10px;

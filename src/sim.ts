@@ -164,6 +164,15 @@ function turnToward(c: Car, heading: number, maxTurn: number) {
   if (fits({ ...c, a })) c.a = a;
   return error;
 }
+function hasTurningRoom(c: Car, heading: number) {
+  const delta = heading - c.a;
+  const error = Math.atan2(Math.sin(delta), Math.cos(delta));
+  const steps = Math.ceil(Math.abs(error) / 0.05);
+  for (let n = 1; n <= steps; n++) {
+    if (!fits({ ...c, a: c.a + (error * n) / steps })) return false;
+  }
+  return true;
+}
 export function step(s: State, i: Input, dt: number) {
   if (!s.driving) {
     if (!i.x && !i.y) return;
@@ -194,14 +203,14 @@ export function step(s: State, i: Input, dt: number) {
         throttle = -1;
       else {
         const speed = Math.min(1, Math.abs(c.v) / 246);
-        const previousHeading = c.a;
-        turnToward(c, heading, (6 - 3.3 * speed) * dt);
-        // Back out on the incoming line if the nose cannot swing free.
-        if (c.v === 0 && alignment < -0.9 && c.a === previousHeading) {
+        const maxTurn = (6 - 3.3 * speed) * dt;
+        // Check the whole U-turn before losing the clear line of retreat.
+        if (c.v === 0 && alignment < -0.01 && !hasTurningRoom(c, heading)) {
           s.backOut = { heading, until: s.mileage + 36 };
           throttle = -1;
         } else {
           s.backOut = undefined;
+          turnToward(c, heading, maxTurn);
           throttle = Math.max(0, alignment);
         }
       }

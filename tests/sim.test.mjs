@@ -305,20 +305,24 @@ test('the coupe stops at the raised Pelican Service lot block at 27 mph', () => 
   assert.equal(s.car.v, 0);
   assert.ok(fits(s.car));
 });
-test('screen directions can back out of the Pelican wheel stops without resetting', () => {
-  const s = fresh('delivery');
-  for (let n = 0; n < 180; n++) tick(s, { ...idle, x: -1, y: -1 });
-  assert.equal(s.car.v, 0);
-  const stuck = { ...s.car };
-  let reversed = false;
-  for (let n = 0; n < 110; n++) {
-    tick(s, { ...idle, x: 1, y: 1 });
-    reversed ||= s.car.v < 0;
-    assert.ok(fits(s.car));
-  }
-  assert.ok(reversed && dist(s.car, stuck) > 40 && s.car.v > 0);
-  assert.equal(s.car.a, Math.PI / 4, 'faces requested direction once free');
-});
+for (const x of [-1, 1])
+  test(`back out of the Pelican wheel stops after a diagonal approach (x=${x})`, () => {
+    const s = fresh('delivery');
+    for (let n = 0; n < 180; n++) tick(s, { ...idle, x, y: -1 });
+    assert.equal(s.car.v, 0);
+    const stuck = { ...s.car };
+    let reversed = false;
+    for (let n = 0; n < 110; n++) {
+      tick(s, { ...idle, x: -x, y: 1 });
+      reversed ||= s.car.v < 0;
+      assert.ok(fits(s.car));
+    }
+    assert.ok(reversed && dist(s.car, stuck) > 40 && s.car.v > 0);
+    assert.ok(
+      Math.cos(s.car.a - Math.atan2(1, -x)) > 0.999,
+      'faces requested direction once free',
+    );
+  });
 test('a blocked turn waits for a stop; a new direction cancels the back-out', () => {
   const s = fresh('delivery');
   for (let n = 0; n < 180; n++) tick(s, { ...idle, x: -1, y: -1 });

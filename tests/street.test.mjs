@@ -226,8 +226,8 @@ test('permit holders on separate lanes can clear neighboring junctions', () => {
   Object.assign(east, { along: 200, x: 0, y: 0, facing: 0 });
   Object.assign(west, { along: 200, x: 100, y: 26, facing: Math.PI });
   s.crossings = [
-    { x: 0, y: 13, queue: [east] },
-    { x: 100, y: 13, queue: [west] },
+    { x: 0, y: 13, queue: [east], holder: east },
+    { x: 100, y: 13, queue: [west], holder: west },
   ];
   tick(s, 300);
   assert.ok(east.x > 110 && west.x < -10);

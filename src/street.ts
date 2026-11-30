@@ -32,7 +32,7 @@ export type StreetVehicle = Walker & {
   junction?: number;
   hasPermit: boolean;
 };
-type Crossing = Point & { queue: StreetVehicle[] };
+type Crossing = Point & { queue: StreetVehicle[]; holder?: StreetVehicle };
 export type Street = {
   people: StreetPerson[];
   vehicles: StreetVehicle[];
@@ -331,6 +331,18 @@ function freeRoad(car: StreetVehicle, player: Player, street: Street) {
 // even opposite lanes can point at each other halfway through a bend.
 function reserveCrossing(a: StreetVehicle, b: StreetVehicle) {
   if (Math.abs(a.x - b.x) > 180 || Math.abs(a.y - b.y) > 180) return;
+  // A follower on the same route always yields to the car in front,
+  // even when they came into view already touching.
+  if (a.path === b.path) {
+    const loop = a.path.length;
+    const forward = (b.along - a.along + loop) % loop;
+    const gap = Math.min(forward, loop - forward);
+    if (gap < 100) {
+      const follower = forward < loop / 2 ? a : b;
+      follower.room = Math.min(follower.room, Math.max(0, gap - 46));
+      return;
+    }
+  }
   if (
     a.junction !== undefined &&
     a.junction === b.junction &&
@@ -458,6 +470,13 @@ function runCrossing(
         return ahead > 0 && ahead < 100 && Math.abs(dy * cos - dx * sin) < 15;
       }),
   );
+  if (
+    mark.holder &&
+    mark.holder !== first &&
+    mark.holder.junction === indexOfMark
+  )
+    mark.holder.hasPermit = false;
+  mark.holder = first;
   if (first) first.hasPermit = true;
   for (const { car, room } of approaches)
     if (car !== first && distance(car, mark) > size)
@@ -516,7 +535,7 @@ export function stepStreet(
   // Carry a permit across ticks so another nearby queue cannot strand
   // its holder halfway through the junction it is already clearing.
   street.crossings.forEach((mark, i) => {
-    const holder = mark.queue[0];
+    const holder = mark.holder;
     if (holder && (!view || inStreetView(mark, view, 220))) {
       holder.hasPermit = true;
       holder.junction = i;

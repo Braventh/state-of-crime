@@ -1,5 +1,6 @@
 import {
   carName,
+  clearDoorPath,
   dist,
   exitPosition,
   parkedOccupies,
@@ -20,21 +21,7 @@ function nearest(s: State, street?: Street) {
   let range = 43;
   function consider(car: IslandCar | StreetVehicle) {
     const d = dist(s.person, car);
-    if (d >= range) return;
-    // Don't reach a door through a wall or across a water gap.
-    for (let at = 4; at < d; at += 4) {
-      const t = at / d;
-      if (
-        !walkable(
-          {
-            x: s.person.x + (car.x - s.person.x) * t,
-            y: s.person.y + (car.y - s.person.y) * t,
-          },
-          3,
-        )
-      )
-        return;
-    }
+    if (d >= range || !clearDoorPath(s.person, car, d)) return;
     best = car;
     range = d;
   }

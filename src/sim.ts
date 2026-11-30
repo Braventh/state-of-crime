@@ -61,6 +61,19 @@ export const parkedOccupies = (
   except?: IslandCar,
 ) => s.cars.some((car) => car !== except && vehicleOccupies(car, car.a, p, r));
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+export function clearDoorPath(from: Point, car: Point, d = dist(from, car)) {
+  for (let at = 4; at < d; at += 4) {
+    const t = at / d;
+    if (
+      !walkable(
+        { x: from.x + (car.x - from.x) * t, y: from.y + (car.y - from.y) * t },
+        3,
+      )
+    )
+      return false;
+  }
+  return true;
+}
 export function fits(c: Car, occupied?: Occupied) {
   return [-11, 0, 11].every((d) => {
     const p = { x: c.x + Math.cos(c.a) * d, y: c.y + Math.sin(c.a) * d };
@@ -78,7 +91,7 @@ export function exitPosition(c: Car, occupied?: Occupied, from?: Point) {
       x: c.x + Math.cos(c.a + off) * d,
       y: c.y + Math.sin(c.a + off) * d,
     };
-    if (walkable(p, 6) && !occupied?.(p, 6)) return p;
+    if (walkable(p, 6) && !occupied?.(p, 6) && clearDoorPath(p, c)) return p;
   }
 }
 const garage = (s: State) => !s.driving && dist(s.person, ledger) < 34;

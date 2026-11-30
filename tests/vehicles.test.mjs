@@ -36,6 +36,16 @@ function setup() {
   };
 }
 
+test('a barrier along the first exit path does not separate Romy from the door', () => {
+  const s = fresh();
+  Object.assign(s.car, { x: 416, y: 492, a: 0 });
+  s.driving = true;
+  assert.ok(toggleVehicle(s));
+  assert.notDeepEqual(s.person, { x: 416, y: 468 });
+  assert.equal(vehiclePrompt(s), 'Enter Sunday Best');
+  assert.ok(toggleVehicle(s) && s.driving);
+});
+
 test('each spawned traffic model transfers its actual id, pose and driver, then parks and re-enters empty', () => {
   const fleet = new Map(
     createStreet(streetRoutes).vehicles.map((v) => [v.kind, v.id]),

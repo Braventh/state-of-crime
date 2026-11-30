@@ -16,8 +16,12 @@ test('pockets round-trip independently of field notes and legacy chapter saves',
   };
   assert.deepEqual(loadInventory(storage), emptyInventory());
   const pockets = { cash: 40, hasPistol: true, rounds: 3 };
-  storeInventory(storage, pockets);
+  storeInventory(storage, emptyInventory(), pockets);
   assert.deepEqual(loadInventory(storage), pockets);
+  const stalePickup = storeInventory(storage, emptyInventory(), { ...emptyInventory(), cash: 20 });
+  assert.deepEqual(stalePickup, { ...pockets, cash: 60 });
+  storeInventory(storage, pockets, { ...pockets, rounds: 2 });
+  assert.deepEqual(loadInventory(storage), { cash: 60, hasPistol: true, rounds: 2 });
   assert.equal(
     data.get('sold-as-is:field-notes:v1'),
     '{"v":1,"stamps":["ice"]}',

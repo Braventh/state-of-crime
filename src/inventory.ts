@@ -29,8 +29,17 @@ export function loadInventory(storage: Pick<Storage, 'getItem'>): Inventory {
 }
 
 export function storeInventory(
-  storage: Pick<Storage, 'setItem'>,
-  inventory: Inventory,
-) {
-  storage.setItem(slot, JSON.stringify({ v: 1, ...inventory }));
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  before: Inventory,
+  after: Inventory,
+): Inventory {
+  // A sleeping tab must not save an old balance over loot earned elsewhere.
+  const latest = loadInventory(storage);
+  const merged = {
+    cash: Math.max(0, latest.cash + (after.cash - before.cash)),
+    hasPistol: latest.hasPistol || after.hasPistol,
+    rounds: Math.max(0, latest.rounds + (after.rounds - before.rounds)),
+  };
+  storage.setItem(slot, JSON.stringify({ v: 1, ...merged }));
+  return merged;
 }

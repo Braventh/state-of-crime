@@ -305,6 +305,20 @@ test('the coupe stops at the raised Pelican Service lot block at 27 mph', () => 
   assert.equal(s.car.v, 0);
   assert.ok(fits(s.car));
 });
+test('screen directions can back out of the Pelican wheel stops without resetting', () => {
+  const s = fresh('delivery');
+  for (let n = 0; n < 180; n++) tick(s, { ...idle, x: -1, y: -1 });
+  assert.equal(s.car.v, 0);
+  const stuck = { ...s.car };
+  let reversed = false;
+  for (let n = 0; n < 110; n++) {
+    tick(s, { ...idle, x: 1, y: 1 });
+    reversed ||= s.car.v < 0;
+    assert.ok(fits(s.car));
+  }
+  assert.ok(reversed && dist(s.car, stuck) > 40 && s.car.v > 0);
+  assert.equal(s.car.a, Math.PI / 4, 'faces requested direction once free');
+});
 test('wheel stops, lot blocks and palm trunks are solid under their artwork', () => {
   for (const b of [...wheelStops, ...lotBlocks])
     assert.equal(walkable({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, 0), false);

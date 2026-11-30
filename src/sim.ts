@@ -21,6 +21,7 @@ export type State = {
   stamps: Stamp[];
   note: string;
   mileage: number;
+  backOutUntil: number;
 };
 export type DriveMode = 'screen' | 'cursor';
 export type Input = {
@@ -46,6 +47,7 @@ export const fresh = (
   stamps: [...stamps],
   note: '',
   mileage: 0,
+  backOutUntil: 0,
 });
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export function fits(c: Car) {
@@ -183,11 +185,24 @@ export function step(s: State, i: Input, dt: number) {
   if (i.mode !== 'cursor') {
     throttle = 0;
     if ((i.x || i.y) && !brake) {
-      const speed = Math.min(1, Math.abs(c.v) / 246);
-      const error = turnToward(c, Math.atan2(i.y, i.x), (6 - 3.3 * speed) * dt);
-      // Ease off through hairpins; a stopped car turns before pulling away.
-      throttle = Math.max(0, Math.cos(error));
-    }
+      const heading = Math.atan2(i.y, i.x);
+      const alignment = Math.cos(heading - c.a);
+      if (c.v < 0 && alignment < -0.01 && s.mileage < s.backOutUntil)
+        throttle = -1;
+      else {
+        const speed = Math.min(1, Math.abs(c.v) / 246);
+        const previousHeading = c.a;
+        turnToward(c, heading, (6 - 3.3 * speed) * dt);
+        // Back out on the incoming line if the nose cannot swing free.
+        if (alignment < -0.01 && c.a === previousHeading) {
+          s.backOutUntil = s.mileage + 36;
+          throttle = -1;
+        } else {
+          s.backOutUntil = 0;
+          throttle = Math.max(0, alignment);
+        }
+      }
+    } else s.backOutUntil = 0;
   } else if (i.aim && !i.x && !brake && throttle) {
     const dx = i.aim.x - c.x,
       dy = i.aim.y - c.y;

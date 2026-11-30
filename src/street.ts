@@ -403,7 +403,21 @@ function runCrossing(
   mark.queue = mark.queue.filter((c) => approaches.some((a) => a.car === c));
   for (const { car } of approaches.sort((a, b) => a.room - b.room))
     if (!mark.queue.includes(car)) mark.queue.push(car);
-  const first = mark.queue[0];
+  // FIFO across approaches, but never give a follower permission to pass
+  // through the car ahead of it on the same stretch of lane.
+  const first = mark.queue.find(
+    (waiting) =>
+      !mark.queue.some((other) => {
+        if (other === waiting || Math.cos(other.facing - waiting.facing) < 0.85)
+          return false;
+        const dx = other.x - waiting.x,
+          dy = other.y - waiting.y;
+        const cos = Math.cos(waiting.facing),
+          sin = Math.sin(waiting.facing);
+        const ahead = dx * cos + dy * sin;
+        return ahead > 0 && ahead < 100 && Math.abs(dy * cos - dx * sin) < 15;
+      }),
+  );
   if (first) first.hasPermit = true;
   for (const { car, room } of approaches)
     if (car !== first && distance(car, mark) > size)

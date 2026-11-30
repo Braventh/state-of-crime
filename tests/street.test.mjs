@@ -197,6 +197,20 @@ test('merging lanes keep circulating through angled turns instead of locking nos
     });
   }
 });
+test('a junction permit goes to the front car even if the rear car queued first', () => {
+  const s = createStreet(routes);
+  const [back, front] = s.vehicles;
+  s.people = [];
+  s.vehicles = [back, front];
+  for (const [car, x] of [
+    [back, 201],
+    [front, 236],
+  ])
+    Object.assign(car, { along: x, x, y: 0, facing: 0, speed: 0, cruise: 65 });
+  s.crossings = [{ x: 300, y: 0, queue: [back, front] }];
+  tick(s, 360);
+  assert.ok(back.x > 350 && front.x > 390, 'both cars must clear the crossing');
+});
 
 test('distant traffic keeps circulating towards the camera without creating sprites', () => {
   const s = createStreet(routes),

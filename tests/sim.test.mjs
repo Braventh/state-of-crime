@@ -349,6 +349,16 @@ test('wheel stops, lot blocks and palm trunks are solid under their artwork', ()
     );
 });
 
+test('Up steers north past the route sign instead of reversing into it', () => {
+  const s = fresh('delivery');
+  Object.assign(s.car, { x: 557, y: 548, a: (11 * Math.PI) / 12 });
+  for (let n = 0; n < 90; n++) {
+    tick(s, { ...idle, y: -1 });
+    assert.ok(fits(s.car) && s.car.v >= 0);
+  }
+  assert.ok(s.car.y < 495 && s.car.v > 0);
+});
+
 test('stale tabs cannot erase a later chapter, stamps or a deliberate restart', () => {
   const data = new Map(),
     storage = {

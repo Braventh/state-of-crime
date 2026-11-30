@@ -21,6 +21,7 @@ export type State = {
   stamps: Stamp[];
   note: string;
   mileage: number;
+  frontImpactHeading?: number;
   backOut?: { heading: number; until: number };
 };
 export type DriveMode = 'screen' | 'cursor';
@@ -127,6 +128,7 @@ export function interact(s: State): boolean {
   }
   if (!s.driving && s.stage === 'done' && dist(s.person, ledger) < 34) {
     Object.assign(s.car, dropCenter, { v: 0, a: 0 });
+    s.frontImpactHeading = undefined;
     s.note = 'Gullwing Garage — Sunday Best is waiting in the striped bay.';
     return true;
   }
@@ -164,15 +166,6 @@ function turnToward(c: Car, heading: number, maxTurn: number) {
   if (fits({ ...c, a })) c.a = a;
   return error;
 }
-function hasTurningRoom(c: Car, heading: number) {
-  const delta = heading - c.a;
-  const error = Math.atan2(Math.sin(delta), Math.cos(delta));
-  const steps = Math.ceil(Math.abs(error) / 0.05);
-  for (let n = 1; n <= steps; n++) {
-    if (!fits({ ...c, a: c.a + (error * n) / steps })) return false;
-  }
-  return true;
-}
 export function step(s: State, i: Input, dt: number) {
   if (!s.driving) {
     if (!i.x && !i.y) return;
@@ -204,8 +197,8 @@ export function step(s: State, i: Input, dt: number) {
       else {
         const speed = Math.min(1, Math.abs(c.v) / 246);
         const maxTurn = (6 - 3.3 * speed) * dt;
-        // Check the whole U-turn before losing the clear line of retreat.
-        if (c.v === 0 && alignment < -0.01 && !hasTurningRoom(c, heading)) {
+        // A front impact leaves a known line of retreat behind the coupe.
+        if (c.v === 0 && alignment < -0.01 && s.frontImpactHeading === c.a) {
           s.backOut = { heading, until: s.mileage + 36 };
           throttle = -1;
         } else {
@@ -254,8 +247,12 @@ export function step(s: State, i: Input, dt: number) {
   const x = c.x + Math.cos(c.a) * c.v * dt,
     y = c.y + Math.sin(c.a) * c.v * dt;
   if (fits({ ...c, x, y })) {
+    if (c.v !== 0) s.frontImpactHeading = undefined;
     s.mileage += Math.hypot(x - c.x, y - c.y);
     c.x = x;
     c.y = y;
-  } else c.v = 0;
+  } else {
+    s.frontImpactHeading = c.v > 0 ? c.a : undefined;
+    c.v = 0;
+  }
 }

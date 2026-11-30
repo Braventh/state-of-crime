@@ -176,10 +176,17 @@ export const pickup = { x: 384, y: 550 };
 export const start = { x: 410, y: 555 };
 export const keyBox = { x: 1072, y: 540 };
 export const ledger = { x: 1399, y: 486 };
-export const drop: Box = { x: 1466, y: 466, w: 40, h: 36 };
+export const drop: Box = { x: 1466, y: 461, w: 40, h: 36 };
 export const dropCenter = { x: drop.x + drop.w / 2, y: drop.y + drop.h / 2 };
 
-const span = (name: string, x: number, end: number, y: number, h = 58) => ({
+const roadWidth = 68;
+const span = (
+  name: string,
+  x: number,
+  end: number,
+  y: number,
+  h = roadWidth,
+) => ({
   name,
   x,
   y: y - h / 2,
@@ -247,9 +254,9 @@ function segments(route: Pair[], width: number): Box[] {
 }
 export const roads = [
   ...[service, twinSpans, iceRoad, glassRoad, ferryRoad].flatMap((p) =>
-    segments(ring(p), 58),
+    segments(ring(p), roadWidth),
   ),
-  ...segments(highway, 58),
+  ...segments(highway, roadWidth),
 ];
 export const pads: Box[] = [
   { x: 235, y: 471, w: 230, h: 125 },
@@ -312,8 +319,8 @@ function rightLane(loop: Pair[]) {
       ay = Math.sign(y - b),
       bx = Math.sign(c - x),
       by = Math.sign(d - y);
-    const ox = x - (ay + by) * 13,
-      oy = y + (ax + bx) * 13;
+    const ox = x - (ay + by) * 19,
+      oy = y + (ax + bx) * 19;
     return [
       { x: ox - ax * 9, y: oy - ay * 9 },
       { x: ox + bx * 9, y: oy + by * 9 },
@@ -328,20 +335,17 @@ const coastRun: Pair[] = [
   [3960, 900],
   ...highway.slice(1, -1).reverse(),
   [eastX, 550],
-  [eastX, 775],
-  [westX, 775],
-  [westX, 345],
   [eastX, 345],
+  [195, 345],
+  [195, 584],
+  [westX, 584],
+  [westX, 775],
+  [eastX, 775],
 ];
 export const streetRoutes = {
-  lanes: [
-    service,
-    twinSpans.slice().reverse(),
-    coastRun,
-    iceRoad,
-    glassRoad,
-    ferryRoad,
-  ].map(rightLane),
+  // One through service leaves the local side streets and junction exits
+  // free for the player instead of stacking multiple loops on each bend.
+  lanes: [rightLane(coastRun)],
   walks: promenades.map(points),
 };
 
@@ -362,7 +366,7 @@ export const signs = [
 
 export const lotBlocks: Box[] = Array.from({ length: 5 }, (_, i) => ({
   x: 320 + i * 22,
-  y: 615,
+  y: 622,
   w: 12,
   h: 8,
 }));
@@ -406,7 +410,7 @@ export const buildings: Building[] = [
     [3175, 714],
     [3142, 1040],
     [3085, 1083],
-    [3985, 574],
+    [3985, 568],
     [4084, 550],
     [4220, 601],
     [4240, 694],

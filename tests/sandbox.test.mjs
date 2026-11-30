@@ -18,6 +18,25 @@ test('the striped recall bay is clear of every passing traffic lane', () => {
     for (const p of lane)
       assert.ok(Math.hypot(p.x - dropCenter.x, p.y - dropCenter.y) > 50);
 });
+test('Glassfin traffic clears after a pedestrian leaves the bend', () => {
+  const s = fresh();
+  s.person = { x: 3153, y: 919 };
+  const street = createStreet(streetRoutes);
+  const view = {
+    x: s.person.x - 320,
+    y: s.person.y - 220,
+    width: 640,
+    height: 440,
+  };
+  for (let n = 0; n < 4500; n++) {
+    if (n === 2100) s.person = { ...s.car };
+    stepStreet(street, dt, s, undefined, view);
+  }
+  const nearby = street.vehicles.filter(
+    (v) => Math.abs(v.x - 3153) < 320 && Math.abs(v.y - 919) < 220,
+  );
+  assert.ok(nearby.length && nearby.every((v) => v.speed > 1));
+});
 test('the coupe stops behind a stationary street vehicle on the Pelican lot', () => {
   const s = fresh();
   const street = { vehicles: [{ x: s.car.x + 82, y: s.car.y, facing: 0 }] };

@@ -151,12 +151,51 @@ test('cars arriving together yield at a perpendicular crossing and both clear it
     facing: Math.PI / 2,
   });
   let didYield = false;
-  for (let i = 0; i < 210; i++) {
+  for (let i = 0; i < 230; i++) {
     tick(s, 1);
     didYield ||= a.speed < 60 || b.speed < 60;
     assert.ok(Math.abs(a.x - b.x) >= 29 || Math.abs(a.y - b.y) >= 29);
   }
   assert.ok(didYield && a.x > 180 && b.y > 30);
+});
+
+test('merging lanes keep circulating through angled turns instead of locking noses', () => {
+  const s = createStreet({
+    walks: [],
+    lanes: [
+      pts(
+        [0, 9],
+        [9, 0],
+        [295, 0],
+        [304, 9],
+        [304, 204],
+        [295, 213],
+        [9, 213],
+        [0, 204],
+      ),
+      pts(
+        [304, 421],
+        [313, 430],
+        [1036, 430],
+        [1045, 421],
+        [1045, -17],
+        [1036, -26],
+        [313, -26],
+        [304, -17],
+      ),
+    ],
+  });
+  const waits = s.vehicles.map(() => 0);
+  for (let i = 0; i < 7200; i++) {
+    tick(s, 1);
+    s.vehicles.forEach((car, j) => {
+      waits[j] = car.speed < 2 ? waits[j] + 1 : 0;
+      assert.ok(
+        waits[j] < 600,
+        'driver waited longer than ten seconds at an empty junction',
+      );
+    });
+  }
 });
 
 test('distant traffic keeps circulating towards the camera without creating sprites', () => {

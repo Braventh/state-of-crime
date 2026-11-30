@@ -24,8 +24,19 @@ export type StreetPerson = Walker & {
   busy: boolean;
 };
 export type TrafficKind = 'wagon' | 'taxi' | 'patrol';
-export type StreetVehicle = Walker & { kind: TrafficKind };
-export type Street = { people: StreetPerson[]; vehicles: StreetVehicle[] };
+export type StreetVehicle = Walker & {
+  kind: TrafficKind;
+  lane: Point[];
+  room: number;
+  junction?: number;
+  hasPermit: boolean;
+};
+type Crossing = Point & { queue: StreetVehicle[] };
+export type Street = {
+  people: StreetPerson[];
+  vehicles: StreetVehicle[];
+  crossings: Crossing[];
+};
 type Player = { person: Point; car: Point & { a: number }; driving: boolean };
 export type Viewport = Point & { width: number; height: number };
 export function inStreetView(p: Point, view: Viewport, pad = 40) {
@@ -54,15 +65,50 @@ function compile(points: readonly Point[], closed: boolean): Path {
   return { legs, length };
 }
 
-function place(actor: Walker) {
-  const { legs } = actor.path;
+function sample(path: Path, along: number, out: Point) {
+  const { legs } = path;
   let i = legs.length - 1;
-  while (actor.along < legs[i].start) i--;
+  while (along < legs[i].start) i--;
   const leg = legs[i],
-    d = actor.along - leg.start;
-  actor.x = leg.x + leg.dx * d;
-  actor.y = leg.y + leg.dy * d;
+    d = along - leg.start;
+  out.x = leg.x + leg.dx * d;
+  out.y = leg.y + leg.dy * d;
   return leg.a;
+}
+const place = (actor: Walker) => sample(actor.path, actor.along, actor);
+
+function crossings(paths: Path[]) {
+  const marks: Crossing[] = [];
+  const segments = paths.flatMap((path) =>
+    path.legs.map((leg, i) => ({
+      leg,
+      path,
+      i,
+      length: (path.legs[i + 1]?.start ?? path.length) - leg.start,
+    })),
+  );
+  for (let i = 0; i < segments.length; i++)
+    for (let j = 0; j < i; j++) {
+      const a = segments[i],
+        b = segments[j];
+      if (
+        a.path !== b.path ||
+        a.i - b.i <= 1 ||
+        a.i - b.i === a.path.legs.length - 1
+      )
+        continue;
+      const det = a.leg.dx * b.leg.dy - a.leg.dy * b.leg.dx;
+      if (Math.abs(det) < 0.01) continue;
+      const x = b.leg.x - a.leg.x,
+        y = b.leg.y - a.leg.y;
+      const da = (x * b.leg.dy - y * b.leg.dx) / det,
+        db = (x * a.leg.dy - y * a.leg.dx) / det;
+      if (da < 0 || db < 0 || da > a.length || db > b.length) continue;
+      const p = { x: a.leg.x + da * a.leg.dx, y: a.leg.y + da * a.leg.dy };
+      if (!marks.some((m) => distance(p, m) < 45))
+        marks.push({ ...p, queue: [] });
+    }
+  return marks;
 }
 
 export function createStreet(routes: StreetRoutes): Street {
@@ -99,6 +145,12 @@ export function createStreet(routes: StreetRoutes): Street {
   routes.lanes.forEach((points, row) => {
     const path = compile(points, true);
     if (!path.length) return;
+    const samples = Math.ceil(path.length / 10);
+    const lane = Array.from({ length: samples }, (_, i) => {
+      const p = { x: 0, y: 0 };
+      sample(path, (i * path.length) / samples, p);
+      return p;
+    });
     const count = Math.max(1, Math.floor(path.length / 290));
     for (let n = 0; n < count; n++) {
       const kind =
@@ -107,6 +159,9 @@ export function createStreet(routes: StreetRoutes): Street {
         id: `lane-${row}-${n}`,
         kind,
         path,
+        lane,
+        room: Infinity,
+        hasPermit: false,
         along: (path.length * (n + 0.31 + (row % 3) * 0.14)) / count,
         cruise: 65 + (row % 4) * 7,
         x: 0,
@@ -118,7 +173,11 @@ export function createStreet(routes: StreetRoutes): Street {
       vehicles.push(car);
     }
   });
-  return { people, vehicles };
+  return {
+    people,
+    vehicles,
+    crossings: crossings([...new Set(vehicles.map((v) => v.path))]),
+  };
 }
 
 // Record the route actually taken in combat; walking it in reverse also
@@ -263,27 +322,92 @@ function freeRoad(car: StreetVehicle, player: Player, street: Street) {
   }
   yieldTo(player.car, player.car.a);
   if (!player.driving) yieldTo(player.person);
-  for (const other of street.vehicles) {
-    if (other === car) continue;
-    const x = other.x - car.x,
-      y = other.y - car.y;
-    if (Math.abs(x) > 120 || Math.abs(y) > 120) continue;
-    yieldTo(other, other.facing);
-    // Give the earlier arrival room to clear a crossing. A stable ID
-    // breaks a tie before both drivers reach each other's stopping boxes.
-    const u = Math.cos(other.facing),
-      v = Math.sin(other.facing);
-    const det = dx * v - dy * u;
-    if (Math.abs(det) < 0.7) continue;
-    const ourDist = (x * v - y * u) / det,
-      theirDist = (x * dy - y * dx) / det;
-    if (ourDist < 0 || theirDist < 0 || theirDist > 80) continue;
-    const timeGap = ourDist / car.cruise - theirDist / other.cruise;
-    if (timeGap > 0.08 || (Math.abs(timeGap) <= 0.08 && other.id < car.id))
-      room = Math.min(room, Math.max(0, ourDist - 38));
-  }
   for (const person of street.people) yieldTo(person);
   return room;
+}
+
+// Look along both authored lanes rather than rays from the cars' noses:
+// even opposite lanes can point at each other halfway through a bend.
+function reserveCrossing(a: StreetVehicle, b: StreetVehicle) {
+  if (Math.abs(a.x - b.x) > 180 || Math.abs(a.y - b.y) > 180) return;
+  if (
+    a.junction !== undefined &&
+    a.junction === b.junction &&
+    (a.hasPermit || b.hasPermit)
+  ) {
+    // Outside cars already wait at the junction line. Only keep the
+    // following distance if they share a lane with the permit holder.
+    const dot = Math.cos(a.facing - b.facing);
+    const side = Math.abs(
+      (b.y - a.y) * Math.cos(a.facing) - (b.x - a.x) * Math.sin(a.facing),
+    );
+    if (dot < 0.85 || side > 15) return;
+  }
+  const as = a.path.length / a.lane.length,
+    bs = b.path.length / b.lane.length;
+  const ai = Math.floor(a.along / as) - 2,
+    bi = Math.floor(b.along / bs) - 2;
+  let best = Infinity,
+    da = 0,
+    db = 0;
+  for (let i = ai; i <= ai + 11; i++) {
+    const p = a.lane[(i + a.lane.length * 2) % a.lane.length];
+    const sa = i * as - a.along;
+    for (let j = bi; j <= bi + 11; j++) {
+      const q = b.lane[(j + b.lane.length * 2) % b.lane.length];
+      const dx = p.x - q.x,
+        dy = p.y - q.y;
+      if (dx * dx + dy * dy > 17 ** 2) continue;
+      const sb = j * bs - b.along,
+        score = Math.max(sa, sb);
+      if (score < 0 || score >= best) continue;
+      best = score;
+      da = sa;
+      db = sb;
+    }
+  }
+  if (!Number.isFinite(best)) return;
+  const gap = da / a.cruise - db / b.cruise;
+  const aWaits = Math.abs(gap) < 0.13 ? a.id > b.id : gap > 0;
+  const waiting = aWaits ? a : b;
+  waiting.room = Math.min(waiting.room, Math.max(0, (aWaits ? da : db) - 25));
+}
+
+// At a self-intersection the same loop arrives from two approaches. Use
+// a single queue so traffic from a third lane can't create a wait cycle.
+function runCrossing(
+  mark: Crossing,
+  indexOfMark: number,
+  cars: StreetVehicle[],
+) {
+  const size = 56;
+  const approaches: { car: StreetVehicle; room: number }[] = [];
+  for (const car of cars) {
+    const d = distance(mark, car);
+    if (d > size + 65) continue;
+    const step = car.path.length / car.lane.length,
+      index = Math.ceil(car.along / step);
+    let room = Infinity;
+    if (d <= size) room = 0;
+    else
+      for (let i = index; i < index + 7; i++) {
+        if (distance(mark, car.lane[i % car.lane.length]) <= size) {
+          room = Math.max(0, i * step - car.along - step);
+          break;
+        }
+      }
+    if (!Number.isFinite(room)) continue;
+    car.junction = indexOfMark;
+    approaches.push({ car, room });
+  }
+  mark.queue = mark.queue.filter((c) => approaches.some((a) => a.car === c));
+  for (const { car } of approaches.sort((a, b) => a.room - b.room))
+    if (!mark.queue.includes(car)) mark.queue.push(car);
+  const first = mark.queue[0];
+  if (first) first.hasPermit = true;
+  for (const { car, room } of approaches)
+    if (car !== first && distance(car, mark) > size)
+      car.room = Math.min(car.room, room);
 }
 
 // For player movement: test on-foot clearance, or the same front/middle/
@@ -311,12 +435,29 @@ export function stepStreet(
     walk(person, dt, isBusy(person.id), player, near ? street : undefined);
   }
   for (const car of street.vehicles) {
-    // Keep distant traffic circulating into view, but only sense nearby
-    // actors inside the camera's padded simulation area.
-    const room =
-      !view || inStreetView(car, view, 180)
-        ? freeRoad(car, player, street)
-        : Infinity;
+    car.room = Infinity;
+    car.junction = undefined;
+    car.hasPermit = false;
+  }
+  street.crossings.forEach((mark, i) => {
+    if (!view || inStreetView(mark, view, 220))
+      runCrossing(mark, i, street.vehicles);
+  });
+  for (let i = 0; i < street.vehicles.length; i++) {
+    const car = street.vehicles[i];
+    if (view && !inStreetView(car, view, 180)) continue;
+    car.room = Math.min(car.room, freeRoad(car, player, street));
+    for (let j = 0; j < street.vehicles.length; j++) {
+      if (
+        j === i ||
+        (j < i && (!view || inStreetView(street.vehicles[j], view, 180)))
+      )
+        continue;
+      reserveCrossing(car, street.vehicles[j]);
+    }
+  }
+  for (const car of street.vehicles) {
+    const room = car.room;
     const target = Math.min(car.cruise, Math.sqrt(220 * room));
     const speed =
       target < car.speed ? target : Math.min(target, car.speed + 48 * dt);

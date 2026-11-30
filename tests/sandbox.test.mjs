@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, interact, step } from '../src/sim.ts';
+import { dist, fresh, interact, step } from '../src/sim.ts';
 import { createStreet, trafficOccupies, stepStreet } from '../src/street.ts';
 import {
   combatPose,
@@ -8,10 +8,55 @@ import {
   isEngaged,
   stepCombat,
 } from '../src/combat.ts';
-import { dropCenter, streetRoutes, walkable } from '../src/world.ts';
+import {
+  dropCenter,
+  spans,
+  streetRoutes,
+  walkable,
+  westX,
+} from '../src/world.ts';
 
 const dt = 1 / 60;
 const forward = { x: 1, y: 0, brake: false };
+for (const center of spans) {
+  test(`drive from the parked coupe across the bridge at ${center} with live traffic`, () => {
+    const s = fresh(),
+      street = createStreet(streetRoutes);
+    const occupied = (p, r) => trafficOccupies(street, p, r);
+    const y = center + 10;
+    assert.ok(interact(s, occupied));
+    for (const p of [
+      { x: westX, y: 555 },
+      { x: westX, y },
+      { x: 640, y },
+      { x: 1070, y },
+    ]) {
+      for (let n = 0; n < 1000 && dist(s.car, p) >= 12; n++) {
+        const a =
+          Math.round(Math.atan2(p.y - s.car.y, p.x - s.car.x) / (Math.PI / 4)) *
+          (Math.PI / 4);
+        const coast = s.car.v > 72;
+        step(
+          s,
+          {
+            x: coast ? 0 : Math.round(Math.cos(a)),
+            y: coast ? 0 : Math.round(Math.sin(a)),
+            brake: false,
+          },
+          dt,
+          occupied,
+        );
+        stepStreet(street, dt, s, undefined, {
+          x: s.car.x - 380,
+          y: s.car.y - 260,
+          width: 760,
+          height: 520,
+        });
+      }
+      assert.ok(dist(s.car, p) < 12, 'could not reach ' + JSON.stringify(p));
+    }
+  });
+}
 test('the striped recall bay is clear of every passing traffic lane', () => {
   const lanes = new Set(createStreet(streetRoutes).vehicles.map((v) => v.lane));
   for (const lane of lanes)

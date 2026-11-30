@@ -24,9 +24,10 @@ export type StreetPerson = Walker & {
   busy: boolean;
 };
 export type TrafficKind = 'wagon' | 'taxi' | 'patrol';
+type Pose = Point & { facing: number };
 export type StreetVehicle = Walker & {
   kind: TrafficKind;
-  lane: Point[];
+  lane: Pose[];
   room: number;
   junction?: number;
   hasPermit: boolean;
@@ -147,8 +148,8 @@ export function createStreet(routes: StreetRoutes): Street {
     if (!path.length) return;
     const samples = Math.ceil(path.length / 10);
     const lane = Array.from({ length: samples }, (_, i) => {
-      const p = { x: 0, y: 0 };
-      sample(path, (i * path.length) / samples, p);
+      const p = { x: 0, y: 0, facing: 0 };
+      p.facing = sample(path, (i * path.length) / samples, p);
       return p;
     });
     const count = Math.max(1, Math.floor(path.length / 290));
@@ -368,9 +369,47 @@ function reserveCrossing(a: StreetVehicle, b: StreetVehicle) {
   }
   if (!Number.isFinite(best)) return;
   const gap = da / a.cruise - db / b.cruise;
-  const aWaits = Math.abs(gap) < 0.13 ? a.id > b.id : gap > 0;
+  // A driver already occupying the other's swept path clears first.
+  const ab = distanceToBody(a, b),
+    ba = distanceToBody(b, a);
+  const aWaits =
+    ab < ba - 8
+      ? true
+      : ba < ab - 8
+        ? false
+        : Math.abs(gap) < 0.13
+          ? a.id > b.id
+          : gap > 0;
   const waiting = aWaits ? a : b;
-  waiting.room = Math.min(waiting.room, Math.max(0, (aWaits ? da : db) - 25));
+  const stop = safeStop(waiting, aWaits ? b : a, (aWaits ? da : db) - 25);
+  waiting.room = Math.min(waiting.room, Math.max(0, stop));
+}
+
+function distanceToBody(from: StreetVehicle, to: StreetVehicle) {
+  const ds = from.path.length / from.lane.length,
+    start = Math.ceil(from.along / ds);
+  for (let k = start; k < start + 6; k++) {
+    const p = from.lane[k % from.lane.length];
+    if (nearBody(p, to) && bodyGap(p.x, p.y, p.facing, to) < 2)
+      return k * ds - from.along;
+  }
+  return Infinity;
+}
+
+function safeStop(waiting: StreetVehicle, lead: StreetVehicle, stop: number) {
+  const ws = waiting.path.length / waiting.lane.length,
+    ls = lead.path.length / lead.lane.length;
+  const wi = Math.ceil(waiting.along / ws),
+    li = Math.floor(lead.along / ls);
+  for (let k = wi; k < wi + 12 && k * ws - waiting.along < stop + ws; k++) {
+    const w = waiting.lane[k % waiting.lane.length];
+    for (let h = li; h < li + 13; h++) {
+      const l = h === li ? lead : lead.lane[h % lead.lane.length];
+      if (nearBody(w, l) && bodyGap(w.x, w.y, w.facing, l) <= 0)
+        return Math.min(stop, k * ws - waiting.along - ws);
+    }
+  }
+  return stop;
 }
 
 // At a self-intersection the same loop arrives from two approaches. Use
@@ -423,6 +462,26 @@ export function trafficOccupies(street: Street, p: Point, radius: number) {
 }
 
 const neverBusy = () => false;
+// Signed clearance between the two oriented car bodies. Sampled lane
+// reservations can't see a stopped vehicle's overhang on a sharp turn.
+const nearBody = (a: Point, b: Point) =>
+  Math.abs(a.x - b.x) <= 47 && Math.abs(a.y - b.y) <= 47;
+function bodyGap(x: number, y: number, angle: number, b: Pose) {
+  const dx = x - b.x,
+    dy = y - b.y;
+  const cs = Math.cos(angle),
+    sn = Math.sin(angle),
+    u = Math.cos(b.facing),
+    v = Math.sin(b.facing);
+  const parallel = Math.abs(cs * u + sn * v),
+    cross = Math.abs(cs * v - sn * u);
+  return Math.max(
+    Math.abs(dx * cs + dy * sn) - 21 - 21 * parallel - 8 * cross,
+    Math.abs(dy * cs - dx * sn) - 8 - 8 * parallel - 21 * cross,
+    Math.abs(dx * u + dy * v) - 21 - 21 * parallel - 8 * cross,
+    Math.abs(dy * u - dx * v) - 8 - 8 * parallel - 21 * cross,
+  );
+}
 export function stepStreet(
   street: Street,
   dt: number,
@@ -474,6 +533,7 @@ export function stepStreet(
     const move = Math.min(speed * dt, room);
     car.speed = move / dt;
     if (!move) continue;
+    const { x, y, facing, along } = car;
     car.along = (car.along + move) % car.path.length;
     const heading = place(car);
     const diff = Math.atan2(
@@ -481,5 +541,16 @@ export function stepStreet(
       Math.cos(heading - car.facing),
     );
     car.facing += Math.sign(diff) * Math.min(Math.abs(diff), move * 0.14);
+    if (!view || inStreetView(car, view, 180)) {
+      for (const other of street.vehicles) {
+        if (other === car || other.room > 0.01 || !nearBody(car, other))
+          continue;
+        const gap = bodyGap(car.x, car.y, car.facing, other);
+        if (gap < 0 && gap < bodyGap(x, y, facing, other) - 1e-6) {
+          Object.assign(car, { x, y, facing, along, speed: 0 });
+          break;
+        }
+      }
+    }
   }
 }

@@ -319,6 +319,22 @@ test('screen directions can back out of the Pelican wheel stops without resettin
   assert.ok(reversed && dist(s.car, stuck) > 40 && s.car.v > 0);
   assert.equal(s.car.a, Math.PI / 4, 'faces requested direction once free');
 });
+test('a blocked turn waits for a stop; a new direction cancels the back-out', () => {
+  const s = fresh('delivery');
+  for (let n = 0; n < 180; n++) tick(s, { ...idle, x: -1, y: -1 });
+  s.car.v = 1;
+  const opposite = { ...idle, x: 1, y: 1 };
+  tick(s, opposite);
+  assert.equal(s.car.v, 0, 'finish coasting before shifting into reverse');
+  for (let n = 0; n < 25; n++) tick(s, opposite);
+  const reversing = { ...s.car };
+  assert.ok(reversing.v < 0);
+  tick(s, { ...idle, x: 1 });
+  assert.ok(s.car.v > reversing.v && s.car.a > reversing.a);
+  for (let n = 0; n < 90; n++) tick(s, { ...idle, x: 1 });
+  assert.equal(s.car.a, 0);
+  assert.ok(s.car.v > 0 && s.car.x > reversing.x + 60);
+});
 test('wheel stops, lot blocks and palm trunks are solid under their artwork', () => {
   for (const b of [...wheelStops, ...lotBlocks])
     assert.equal(walkable({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, 0), false);

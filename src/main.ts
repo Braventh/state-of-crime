@@ -330,20 +330,29 @@ class Isles extends Phaser.Scene {
       '[data-key]',
     )) {
       const key = btn.dataset.key!;
+      const activate = () => {
+        if (key === 'KeyE') use();
+        else if (key === 'Gear')
+          this.combat.weapon =
+            gear[(gear.indexOf(this.combat.weapon) + 1) % gear.length]!;
+        else if (key === 'KeyF') this.attack = {};
+        this.wake();
+      };
+      btn.onclick = (e) => {
+        if (
+          !this.open &&
+          e.detail === 0 &&
+          ['KeyE', 'KeyF', 'Gear'].includes(key)
+        )
+          activate();
+      };
       btn.onpointerdown = (e) => {
         if (this.open) return;
         e.preventDefault();
         btn.setPointerCapture(e.pointerId);
         this.cursor = undefined;
-        if (key === 'KeyE') use();
-        else if (key === 'Gear')
-          this.combat.weapon =
-            gear[(gear.indexOf(this.combat.weapon) + 1) % gear.length]!;
-        else {
-          if (key === 'KeyF') this.attack = {};
-          keys.add(key);
-        }
-        this.wake();
+        if (key !== 'Gear' && key !== 'KeyE') keys.add(key);
+        activate();
       };
       btn.onpointerup =
         btn.onpointercancel =

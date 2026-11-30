@@ -51,6 +51,7 @@ import {
   type DriveMode,
 } from './sim.ts';
 import { Crashes } from './crashes.ts';
+import { drawSmoke, WreckView } from './vehicleEffects.ts';
 import { toggleVehicle, vehiclePrompt } from './vehicles.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
@@ -130,6 +131,7 @@ class Isles extends Phaser.Scene {
   crashes = new Crashes();
   residents = new Map<string, CharacterView>();
   traffic!: TrafficView;
+  wreckView!: WreckView;
   effects!: Phaser.GameObjects.Graphics;
   updateWater!: ReturnType<typeof createWaterOverlay>;
   attack?: { aim?: Point };
@@ -204,11 +206,13 @@ class Isles extends Phaser.Scene {
       );
     this.person = new CharacterView(this, 'player');
     this.traffic = new TrafficView(this);
+    this.wreckView = new WreckView(this);
     this.effects = this.add.graphics().setDepth(HEIGHT + 1);
     this.updateWater = createWaterOverlay(this, openWater);
     this.events.once('shutdown', () => {
       clearTimeout(this.ambientTimer);
       this.traffic.destroy();
+      this.wreckView.destroy();
       this.person.destroy();
       for (const view of this.residents.values()) view.destroy();
       this.residents.clear();
@@ -550,7 +554,9 @@ class Isles extends Phaser.Scene {
     if (this.idleMs > 1000) {
       this.sleep();
       if (
-        (!reducedMotion.matches || this.tipRemaining > 0) &&
+        (!reducedMotion.matches ||
+          this.tipRemaining > 0 ||
+          this.street.wrecks.length > 0) &&
         this.idleMs < 60_000
       )
         this.ambientTimer = window.setTimeout(() => {
@@ -600,9 +606,12 @@ class Isles extends Phaser.Scene {
       );
     const viewport = this.cameras.main.worldView;
     this.traffic.draw(this.street, viewport);
+    this.wreckView.draw(this.street.wrecks, viewport, reducedMotion.matches);
     const foreground: Point[] = [];
     for (const car of s.cars)
       if (!wrecked(car) && inStreetView(car, viewport)) foreground.push(car);
+    for (const w of this.street.wrecks)
+      if (inStreetView(w, viewport)) foreground.push(w);
     for (const p of this.street.people) {
       let view = this.residents.get(p.id);
       if (!inStreetView(p, viewport)) {
@@ -629,10 +638,21 @@ class Isles extends Phaser.Scene {
         .lineStyle(2, 0x463c3a)
         .lineBetween(x - 3, y - 1, x + 2, y + 2);
       if (c.damage < 50) continue;
-      this.effects.fillStyle(0x49515a, 0.78).fillCircle(x, y - 4, 3);
-      this.effects
-        .fillStyle(0x798381, 0.7)
-        .fillCircle(x + 2, y - 9, c.damage > 75 ? 6 : 4);
+      const time = reducedMotion.matches
+        ? 0.4
+        : Math.floor(this.combat.time * 12) / 12;
+      const drift = Math.max(
+        -16,
+        Math.min(16, ('speed' in c ? c.speed : c.v) * 0.13),
+      );
+      drawSmoke(
+        this.effects,
+        { x, y },
+        time + (c.id.length % 5) / 5,
+        c.damage >= 75,
+        -Math.cos(a) * drift,
+        -Math.sin(a) * drift,
+      );
     }
     for (const e of this.combat.effects) {
       if (e.kind === 'blast') {

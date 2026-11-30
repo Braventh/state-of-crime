@@ -14,7 +14,7 @@
 | Read a field note or use the garage                                | E / Use                               |
 | Pause and open the island chart                                    | Escape / Field Guide                  |
 
-Moving vehicles can injure and knock down pedestrians. Car-to-car impacts reduce body condition on both vehicles; hard hits do more damage. Damaged vehicles show scrapes and smoke. At zero condition a car explodes and is cleared from the road. The yard office can recover Sunday Best.
+Moving vehicles can injure and knock down pedestrians. Car-to-car impacts reduce body condition on both vehicles; hard hits do more damage. Damaged vehicles show scrapes and rising smoke. At zero condition a car explodes, leaving a charred shell that burns for six seconds before the road clears. The yard office can recover Sunday Best.
 
 Taking an occupied vehicle pulls its driver out. Some fight back, some chase, and others flee. If your vehicle is wedged, stop and press **F** (or tap **Vehicle**): Romy looks for clear footing beyond the blocked doors without moving the vehicle or resetting your field notes. Empty vehicles stay where you park them until you return to Pelican.
 

@@ -150,6 +150,7 @@ test('the coupe stops behind a stationary street vehicle on the Pelican lot', ()
   const street = {
     people: [],
     crossings: [],
+    wrecks: [],
     vehicles: [{ x: s.car.x + 82, y: s.car.y, facing: 0 }],
   };
   const occupied = (p, r) => trafficOccupies(street, p, r);

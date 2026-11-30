@@ -1,6 +1,7 @@
 import { knockDown, type Combat } from './combat.ts';
 import { carName, type Car, type IslandCar, type State } from './sim.ts';
 import {
+  burnSeconds,
   inStreetView,
   removeTraffic,
   vehicleOccupies,
@@ -99,6 +100,12 @@ export class Crashes {
           else c.v = 0;
           if (!wrecked(c)) continue;
           const point = { x: c.x, y: c.y };
+          street.wrecks.push({
+            ...point,
+            kind: c.kind,
+            a: 'path' in c ? c.facing : c.a,
+            life: burnSeconds,
+          });
           combat.effects.push({
             kind: 'blast',
             from: point,

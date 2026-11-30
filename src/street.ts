@@ -45,7 +45,14 @@ export type StreetVehicle = Walker &
     hasPermit: boolean;
   };
 type Crossing = Point & { queue: StreetVehicle[]; holder?: StreetVehicle };
+export const burnSeconds = 6;
+export type Wreck = Point & {
+  kind: TrafficKind | 'coupe';
+  a: number;
+  life: number;
+};
 export type Street = {
+  wrecks: Wreck[];
   people: (StreetPerson | CombatPerson)[];
   vehicles: StreetVehicle[];
   crossings: Crossing[];
@@ -198,6 +205,7 @@ export function createStreet(routes: StreetRoutes): Street {
     }
   });
   return {
+    wrecks: [],
     people,
     vehicles,
     crossings: crossings([...new Set(vehicles.map((v) => v.path))]),
@@ -256,6 +264,7 @@ function stepBlocked(
   return (
     hits(player.car, player.car.a) ||
     player.cars?.some((car) => car !== player.car && hits(car, car.a)) ||
+    street.wrecks.some((w) => hits(w, w.a)) ||
     street.vehicles.some((car) => hits(car, car.facing))
   );
 }
@@ -447,6 +456,10 @@ function freeRoad(car: StreetVehicle, player: Player, street: Street) {
     yieldTo(parked, parked.a);
     room = Math.min(room, playerRoom(car, parked, false));
   }
+  for (const w of street.wrecks) {
+    yieldTo(w, w.a);
+    room = Math.min(room, playerRoom(car, w, false));
+  }
   if (!player.driving) yieldTo(player.person);
   for (const person of street.people) yieldTo(person);
   return room;
@@ -628,8 +641,10 @@ export function trafficOccupies(
   radius: number,
   except?: StreetVehicle,
 ) {
-  return street.vehicles.some(
-    (car) => car !== except && vehicleOccupies(car, car.facing, p, radius),
+  return (
+    street.vehicles.some(
+      (car) => car !== except && vehicleOccupies(car, car.facing, p, radius),
+    ) || street.wrecks.some((w) => vehicleOccupies(w, w.a, p, radius))
   );
 }
 
@@ -662,6 +677,9 @@ export function stepStreet(
   view?: Viewport,
 ) {
   if (!(dt > 0)) return;
+  for (let i = street.wrecks.length - 1; i >= 0; i--) {
+    if ((street.wrecks[i].life -= dt) <= 0) street.wrecks.splice(i, 1);
+  }
   for (let n = street.people.length - 1; n >= 0; n--) {
     const person = street.people[n];
     const near = !view || inStreetView(person, view, 180);

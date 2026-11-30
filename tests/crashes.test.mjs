@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { Crashes } from '../src/crashes.ts';
 import { fresh, interact, step, parkedOccupies } from '../src/sim.ts';
 import { canAct, combatPose, freshCombat, stepCombat } from '../src/combat.ts';
-import { createStreet, trafficOccupies } from '../src/street.ts';
+import {
+  burnSeconds,
+  createStreet,
+  stepStreet,
+  trafficOccupies,
+} from '../src/street.ts';
 import { toggleVehicle, vehiclePrompt } from '../src/vehicles.ts';
 import { ledger, streetRoutes, walkable } from '../src/world.ts';
 
@@ -130,6 +135,31 @@ test('fresh impacts damage both vehicles, a held bumper does not, and wrecks cle
   assert.equal(
     world.combat.effects.filter((e) => e.kind === 'blast').length,
     2,
+  );
+  assert.deepEqual(
+    street.wrecks.map((w) => [w.kind, w.x, w.y, w.a]),
+    [
+      [s.car.kind, s.car.x, s.car.y, s.car.a],
+      [donor.kind, donor.x, donor.y, donor.facing],
+    ],
+  );
+  assert.ok(
+    !trafficOccupies(street, s.person, 6),
+    'driver exits outside the flames',
+  );
+  const outside = { x: -500, y: -500, width: 20, height: 20 };
+  for (let i = 0; i < (burnSeconds - 1) / dt; i++)
+    stepStreet(street, dt, s, undefined, outside);
+  assert.equal(street.wrecks.length, 2);
+  assert.ok(
+    trafficOccupies(street, donor, 6) && trafficOccupies(street, s.car, 6),
+  );
+  assert.equal(vehiclePrompt(s, street), '');
+  for (let i = 0; i < 1 / dt + 1; i++)
+    stepStreet(street, dt, s, undefined, outside);
+  assert.equal(street.wrecks.length, 0);
+  assert.ok(
+    !trafficOccupies(street, donor, 6) && !trafficOccupies(street, s.car, 6),
   );
   Object.assign(s.person, ledger);
   assert.ok(interact(s) && !s.car.damage);

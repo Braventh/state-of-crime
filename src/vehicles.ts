@@ -90,8 +90,6 @@ export function toggleVehicle(
       (!!street &&
         (trafficOccupies(street, p, r, donor) ||
           street.people.some((npc) => dist(p, npc) < r + 5)));
-    if (wrecked(car) && walkable(car, 6) && !blocked(car, 6))
-      return { x: car.x, y: car.y };
     const seat = exitPosition(car, blocked, donor && s.person);
     if (seat) return seat;
     if (!donor) {

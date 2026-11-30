@@ -86,6 +86,33 @@ test('parked cars and slow contact do not knock down a passerby', () => {
   }
 });
 
+test('vehicle injuries persist after a resident resumes their route; a fatal second impact drops once', () => {
+  const { s, street, world, npc, crashes } = setup();
+  const c = world.combat;
+  const runOver = () => {
+    s.car.x = npc.x;
+    s.car.y = npc.y;
+    s.car.v = 180;
+    crashes.step(s, world);
+    crashes.step(s, world);
+    s.car.x -= 100;
+    crashes.step(s, world);
+  };
+  street.people = [npc];
+  runOver();
+  for (let i = 0; i < 240; i++)
+    stepCombat(c, s, street.people, { attack: false }, dt);
+  assert.ok(!c.residents.has(npc.id) && npc.hp > 0 && npc.hp < 50);
+  assert.equal(c.drops.length, 0);
+  runOver();
+  assert.equal(npc.hp, 0);
+  for (let i = 0; i < 180; i++)
+    stepCombat(c, s, street.people, { attack: false }, dt);
+  assert.equal(street.people.length, 0);
+  assert.equal(c.drops.length, 1);
+  assert.equal(c.inventory.cash, 0, 'no pickup from inside a car');
+});
+
 test('a traffic impact on Romy blocks movement and attacks until she stands again', () => {
   const { s, street, world, donor, crashes } = setup();
   assert.ok(toggleVehicle(s, world));

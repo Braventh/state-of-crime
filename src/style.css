@@ -237,6 +237,12 @@ header button {
   font-size: 8px;
   color: #e4c9a8;
 }
+#wallet {
+  display: block;
+  color: #afe2b8;
+  margin-bottom: 3px;
+  font: 700 12px/1.1 monospace;
+}
 .readout strong {
   font:
     italic 900 27px/1.1 Arial,

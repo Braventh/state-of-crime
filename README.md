@@ -8,13 +8,15 @@
 | Coast straight                                                     | Release directional input             |
 | Brake                                                              | Space                                 |
 | Run on foot                                                        | Hold Shift while moving               |
-| Equip fists, club or pistol                                        | 1 / 2 / 3, or touch Gear              |
+| Equip fists, club or a collected pistol                            | 1 / 2 / 3, or touch Gear              |
 | Attack ahead, or aim at a spot                                     | G / Attack, or click / tap the scene  |
 | Enter any nearby vehicle; stop to get back out                     | F / Vehicle                           |
 | Read a field note or use the garage                                | E / Use                               |
 | Pause and open the island chart                                    | Escape / Field Guide                  |
 
 Moving vehicles can injure and knock down pedestrians. Car-to-car impacts reduce body condition on both vehicles; hard hits do more damage. Damaged vehicles show scrapes and rising smoke. At zero condition a car catches fire but can still drive for five seconds. Press **F** (or tap **Vehicle**) to bail out, even while moving. Staying inside when it explodes ends the run; choose **Try again at Pelican** to restart with your field notes. The charred shell burns for another six seconds before the road clears. The yard office can recover Sunday Best.
+
+Injured residents can get back up, but at zero HP they fall and disappear after a moment. Walk over the green cash bundles civilians leave to add $20 to your wallet. Officers leave sidearms: the first equips the pistol and each supplies eight rounds. G fires ahead, or click/tap to aim and shoot. Cash, gun ownership and remaining rounds are saved on this browser.
 
 Taking an occupied vehicle pulls its driver out. Some fight back, some chase, and others flee. If your vehicle is wedged, stop and press **F** (or tap **Vehicle**): Romy looks for clear footing beyond the blocked doors without moving the vehicle or resetting your field notes. Empty vehicles stay where you park them until you return to Pelican.
 

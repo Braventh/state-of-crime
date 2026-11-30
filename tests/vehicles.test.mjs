@@ -21,6 +21,13 @@ import {
 } from '../src/world.ts';
 
 const dt = 1 / 60;
+test('Romy can walk normally away from Sunday Best on the first tick', () => {
+  const s = fresh();
+  assert.ok(!parkedOccupies(s, s.person, 6));
+  const x = s.person.x;
+  step(s, { x: 1, y: 0, brake: false }, dt);
+  assert.ok(s.person.x > x);
+});
 function setup() {
   return {
     s: fresh(),

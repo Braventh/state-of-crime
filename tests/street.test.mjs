@@ -1,0 +1,220 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createStreet,
+  inStreetView,
+  stepStreet,
+  trafficOccupies,
+} from '../src/street.ts';
+import { TrafficView } from '../src/trafficView.ts';
+
+const pts = (...pairs) => pairs.map(([x, y]) => ({ x, y }));
+const player = {
+  person: { x: -500, y: -500 },
+  driving: false,
+  car: { x: -500, y: -520, a: 0 },
+};
+const routes = {
+  lanes: [pts([0, 0], [500, 0], [500, 200], [0, 200])],
+  walks: [pts([10, 28], [260, 28], [260, 150])],
+};
+const tick = (s, count, actor = player, busy) => {
+  for (let i = 0; i < count; i++) stepStreet(s, 1 / 60, actor, busy);
+};
+const position = ({ x, y }) => ({ x, y });
+
+test('residents, foot patrols and marked cars spawn deterministically on authored routes', () => {
+  const s = createStreet(routes);
+  assert.deepEqual(s, createStreet(routes));
+  assert.deepEqual(
+    new Set(s.vehicles.map((v) => v.kind)),
+    new Set(['patrol', 'taxi', 'wagon']),
+  );
+  const ids = s.people.map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(
+    s.people.some((p) => p.role === 'officer' && p.temperament === 'fight'),
+  );
+  assert.ok(
+    s.people.some((p) => p.role === 'civilian' && p.temperament === 'flee'),
+  );
+  assert.ok(
+    s.people.some((p) => p.role === 'civilian' && p.temperament === 'fight'),
+  );
+  const before = [...s.people, ...s.vehicles].map(position);
+  tick(s, 120);
+  [...s.people, ...s.vehicles].forEach((actor, i) =>
+    assert.notDeepEqual(position(actor), before[i]),
+  );
+  assert.deepEqual(
+    s.people.map((p) => p.id),
+    ids,
+  );
+});
+
+test('pedestrians pause, turn around, and keep walking the same sidewalk', () => {
+  const s = createStreet({ walks: [pts([20, 20], [60, 20])], lanes: [] });
+  const p = s.people[0];
+  const directions = new Set();
+  for (let i = 0; i < 400; i++) {
+    tick(s, 1);
+    assert.ok(p.x >= 20 && p.x <= 60 && p.y === 20);
+    directions.add(p.speed === 0 ? 'idle' : Math.round(Math.cos(p.facing)));
+  }
+  assert.deepEqual(directions, new Set([1, -1, 'idle']));
+});
+
+test('combat owns engaged actors; after release they retrace corners without snapping', () => {
+  const s = createStreet(routes),
+    p = s.people[0];
+  const anchor = position(p);
+  const engage = () => tick(s, 1, player, (id) => id === p.id);
+  const first = { x: anchor.x, y: anchor.y + 50 };
+  const second = { x: first.x + 24, y: first.y };
+  Object.assign(p, first, { facing: 1.1, speed: 96 });
+  engage();
+  Object.assign(p, second);
+  engage();
+  assert.deepEqual(position(p), second);
+  assert.equal(p.facing, 1.1);
+  assert.equal(p.speed, 96);
+  for (let i = 0; i < 300; i++) {
+    const before = position(p);
+    tick(s, 1);
+    assert.ok(
+      Math.hypot(p.x - before.x, p.y - before.y) <= p.cruise / 60 + 1e-6,
+    );
+    if (p.trail.length) assert.ok(p.y === first.y || p.x === anchor.x);
+  }
+  assert.equal(p.trail.length, 0);
+  assert.ok(p.x > anchor.x && p.y === anchor.y);
+});
+
+test('a walker waits and turns back when the player blocks the sidewalk', () => {
+  const s = createStreet({ walks: [pts([0, 0], [120, 0])], lanes: [] });
+  const p = s.people[0],
+    actor = { ...player, person: { x: p.x + 25, y: 0 } };
+  let turned = false;
+  for (let i = 0; i < 160; i++) {
+    tick(s, 1, actor);
+    assert.ok(actor.person.x - p.x >= 12);
+    turned ||= p.speed > 0 && Math.cos(p.facing) < 0;
+  }
+  assert.ok(turned);
+});
+
+test('cars brake for a pedestrian and the parked player coupe, then pull away', () => {
+  for (const obstruction of ['person', 'car']) {
+    const s = createStreet(routes),
+      car = s.vehicles[0];
+    const x = car.x + 100;
+    const actor = { ...player, [obstruction]: { x, y: 0, a: 0 } };
+    tick(s, 300, actor);
+    assert.ok(
+      Math.abs(car.x - (x - (obstruction === 'person' ? 30 : 46))) < 0.01,
+    );
+    assert.equal(car.speed, 0);
+    assert.equal(trafficOccupies(s, car, 5), true);
+    assert.equal(trafficOccupies(s, { x: car.x, y: car.y + 18 }, 5), false);
+    const stopped = car.x;
+    tick(s, 90);
+    assert.ok(car.x > stopped + 45);
+  }
+});
+
+test('cars arriving together yield at a perpendicular crossing and both clear it', () => {
+  const s = createStreet({
+    walks: [],
+    lanes: [
+      pts([0, 0], [300, 0], [300, 80], [0, 80]),
+      pts([150, -150], [150, 100], [400, 100], [400, -150]),
+    ],
+  });
+  // Approach the crossing at the same speed from equal distances.
+  const a = s.vehicles[0],
+    b = s.vehicles.find((v) => v.path !== a.path);
+  s.vehicles = [a, b];
+  Object.assign(a, {
+    along: 80,
+    x: 80,
+    y: 0,
+    speed: 60,
+    cruise: 60,
+    facing: 0,
+  });
+  Object.assign(b, {
+    along: 80,
+    x: 150,
+    y: -70,
+    speed: 60,
+    cruise: 60,
+    facing: Math.PI / 2,
+  });
+  let didYield = false;
+  for (let i = 0; i < 210; i++) {
+    tick(s, 1);
+    didYield ||= a.speed < 60 || b.speed < 60;
+    assert.ok(Math.abs(a.x - b.x) >= 29 || Math.abs(a.y - b.y) >= 29);
+  }
+  assert.ok(didYield && a.x > 180 && b.y > 30);
+});
+
+test('distant traffic keeps circulating towards the camera without creating sprites', () => {
+  const s = createStreet(routes),
+    car = s.vehicles[0],
+    was = position(car);
+  const viewport = { x: -400, y: -400, width: 60, height: 60 };
+  assert.equal(inStreetView(car, viewport), false);
+  for (let i = 0; i < 120; i++)
+    stepStreet(s, 1 / 60, player, undefined, viewport);
+  assert.notDeepEqual(position(car), was);
+});
+
+test('renderer pools only visible cars and hides sprites on camera changes', () => {
+  const s = createStreet(routes),
+    sprites = [];
+  const scene = {
+    textures: { exists: () => true },
+    add: {
+      image: (_x, _y, key) => {
+        const sprite = {
+          texture: { key },
+          setTexture(key) {
+            this.texture.key = key;
+            return this;
+          },
+          setFrame() {
+            return this;
+          },
+          setPosition() {
+            return this;
+          },
+          setDepth() {
+            return this;
+          },
+          setVisible(visible) {
+            this.visible = visible;
+            return this;
+          },
+          destroy() {
+            this.destroyed = true;
+          },
+        };
+        sprites.push(sprite);
+        return sprite;
+      },
+    },
+  };
+  const pool = new TrafficView(scene);
+  const first = { ...position(s.vehicles[0]), width: 10, height: 10 };
+  pool.draw(s, first);
+  assert.equal(sprites.length, 1);
+  pool.draw(s, { ...first, x: -400, y: -400 });
+  assert.equal(sprites[0].visible, false);
+  pool.draw(s, { ...first, ...position(s.vehicles[1]) });
+  assert.equal(sprites.length, 1);
+  assert.ok(sprites[0].visible);
+  assert.equal(sprites[0].texture.key, 'traffic:taxi');
+  pool.destroy();
+  assert.ok(sprites[0].destroyed);
+});

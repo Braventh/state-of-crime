@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fresh, interact, step } from '../src/sim.ts';
+import { createStreet, trafficOccupies, stepStreet } from '../src/street.ts';
+import {
+  combatPose,
+  freshCombat,
+  isEngaged,
+  stepCombat,
+} from '../src/combat.ts';
+import { streetRoutes, walkable } from '../src/world.ts';
+
+const dt = 1 / 60;
+const forward = { x: 1, y: 0, brake: false };
+test('the coupe stops behind a stationary street vehicle on the Pelican lot', () => {
+  const s = fresh();
+  const street = { vehicles: [{ x: s.car.x + 82, y: s.car.y, facing: 0 }] };
+  const occupied = (p, r) => trafficOccupies(street, p, r);
+  assert.ok(interact(s, occupied));
+  for (let i = 0; i < 180; i++) step(s, forward, dt, occupied);
+  assert.ok(
+    s.car.x > street.vehicles[0].x - 65 && s.car.x < street.vehicles[0].x - 32,
+  );
+  assert.equal(s.car.v, 0);
+  assert.ok(interact(s, occupied));
+  assert.ok(walkable(s.person, 6) && !occupied(s.person, 6));
+});
+
+test('combat gives an island resident control, then returns them to their patrol', () => {
+  const s = fresh(),
+    street = createStreet(streetRoutes),
+    c = freshCombat();
+  const nearest = street.people.reduce((a, b) =>
+    Math.hypot(a.x - s.person.x, a.y - s.person.y) <
+    Math.hypot(b.x - s.person.x, b.y - s.person.y)
+      ? a
+      : b,
+  );
+  const busy = (id) => isEngaged(c, id);
+  const tick = (attack) => {
+    stepCombat(c, s, street.people, { attack, aim: nearest }, dt);
+    stepStreet(street, dt, s, busy);
+  };
+  c.weapon = 'pistol';
+  tick(true);
+  assert.equal(combatPose(c)?.action, 'shoot');
+  assert.ok(isEngaged(c, nearest.id) && nearest.busy);
+  const atHit = { x: nearest.x, y: nearest.y };
+  for (let i = 0; i < 60; i++) tick(false);
+  assert.ok(Math.hypot(nearest.x - atHit.x, nearest.y - atHit.y) > 5);
+  assert.ok(interact(s));
+  tick(false);
+  assert.equal(nearest.busy, false);
+  assert.ok(walkable(nearest, 5));
+});

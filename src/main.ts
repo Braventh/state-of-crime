@@ -504,13 +504,15 @@ class Isles extends Phaser.Scene {
       s.car.v ||
       held('KeyF') ||
       !this.combat.player.hp ||
-      this.combat.residents.size ||
-      this.tipRemaining
+      this.combat.residents.size
         ? 0
         : this.idleMs + ms;
     if (this.idleMs > 1000) {
       this.sleep();
-      if (!reducedMotion.matches && this.idleMs < 60_000)
+      if (
+        (!reducedMotion.matches || this.tipRemaining > 0) &&
+        this.idleMs < 60_000
+      )
         this.ambientTimer = window.setTimeout(() => {
           if (!this.open && !document.hidden && !this.game.loop.running)
             this.game.loop.tick();

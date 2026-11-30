@@ -8,18 +8,21 @@ import {
   type IslandCar,
 } from './sim.ts';
 import {
+  removeTraffic,
   trafficOccupies,
+  wrecked,
   vehicleOccupies,
   type Street,
   type StreetVehicle,
 } from './street.ts';
 import { displaceDriver, type Combat } from './combat.ts';
-import { placeName, walkable, type Point } from './world.ts';
+import { HEIGHT, WIDTH, placeName, walkable, type Point } from './world.ts';
 
 function nearest(s: State, street?: Street) {
   let best: IslandCar | StreetVehicle | undefined;
   let range = 43;
   function consider(car: IslandCar | StreetVehicle) {
+    if (wrecked(car)) return;
     const d = dist(s.person, car);
     if (d >= range || !clearDoorPath(s.person, car, d)) return;
     best = car;
@@ -59,6 +62,21 @@ function recoverExit(s: State, blocked: (p: Point, radius: number) => boolean) {
   if (nearby) return nearby;
   // While driving, person still holds the last actual boarding position.
   if (safe(s.person)) return { ...s.person };
+  if (wrecked(s.car)) {
+    // No vehicle remains to wait in. Extend the search only for this forced exit.
+    const limit = Math.hypot(WIDTH, HEIGHT);
+    for (let r = 144; r < limit; r += 16) {
+      const n = Math.ceil((2 * Math.PI * r) / 16);
+      for (let i = 0; i < n; i++) {
+        const a = (2 * Math.PI * i) / n;
+        const p = {
+          x: s.car.x + r * Math.cos(a),
+          y: s.car.y + r * Math.sin(a),
+        };
+        if (safe(p)) return p;
+      }
+    }
+  }
 }
 
 export function toggleVehicle(
@@ -72,6 +90,8 @@ export function toggleVehicle(
       (!!street &&
         (trafficOccupies(street, p, r, donor) ||
           street.people.some((npc) => dist(p, npc) < r + 5)));
+    if (wrecked(car) && walkable(car, 6) && !blocked(car, 6))
+      return { x: car.x, y: car.y };
     const seat = exitPosition(car, blocked, donor && s.person);
     if (seat) return seat;
     if (!donor) {
@@ -111,6 +131,7 @@ export function toggleVehicle(
         y: target.y,
         a: target.facing,
         v: 0,
+        ...(target.damage ? { damage: target.damage } : {}),
       };
       const p = landing(car, target);
       if (!p) {
@@ -119,11 +140,7 @@ export function toggleVehicle(
       }
       const { driver, line } = displaceDriver(world.combat, target, p, car);
       world.street.people.push(driver);
-      world.street.vehicles.splice(world.street.vehicles.indexOf(target), 1);
-      for (const mark of world.street.crossings) {
-        mark.queue = mark.queue.filter((queued) => queued !== target);
-        if (mark.holder === target) mark.holder = undefined;
-      }
+      removeTraffic(world.street, target);
       s.car = car;
       s.cars.push(car);
       s.note = carName(car.kind) + ' taken. ' + line;

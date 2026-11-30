@@ -19,6 +19,7 @@ type Engaged = Fighter & {
   reaction: Reaction;
   until: number;
   displaced?: boolean;
+  roadInjury?: boolean;
 };
 export type CombatPerson = Point & {
   id: string;
@@ -37,7 +38,7 @@ type Controls = { attack: boolean; aim?: Point };
 type Ground = { cover: readonly Box[]; canStand: (p: Point) => boolean };
 const ground: Ground = { cover: buildings, canStand: (p) => walkable(p, 5) };
 type Effect = {
-  kind: 'trace' | 'impact';
+  kind: 'trace' | 'impact' | 'blast';
   from: Point;
   to: Point;
   life: number; // seconds remaining
@@ -220,6 +221,29 @@ function wound(
   const point = { x: at.x, y: at.y };
   c.effects.push({ kind: 'impact', from: point, to: point, life: 0.15 });
 }
+export const canAct = (c: Combat) =>
+  c.player.hp > 0 &&
+  !(c.player.motion?.action === 'down' && c.time < c.player.motion.end);
+
+export function knockDown(
+  c: Combat,
+  point: Point,
+  speed: number,
+  facing: number,
+  npc?: CombatPerson,
+) {
+  if (!npc && (!canAct(c) || c.time < c.player.safeUntil)) return false;
+  const resident = npc ? engage(c, npc, 'flee') : undefined;
+  const f = resident ?? c.player;
+  if (!f.hp || (f.motion?.action === 'down' && c.time < f.motion.end))
+    return false;
+  if (resident) resident.roadInjury = true;
+  const hurt = Math.min(80, Math.round(speed * 0.36));
+  wound(c, f, hurt, point, facing, 3);
+  pose(f, 'down', facing, c.time, f.hp ? 1.4 : 3);
+  if (!npc) c.player.safeUntil = c.time + 1.8;
+  return true;
+}
 function playerContact(
   c: Combat,
   player: Point,
@@ -311,7 +335,12 @@ function stepResident(
     if (c.time >= f.motion!.end) c.residents.delete(npc.id);
     return;
   }
-  if ((s.driving && !f.displaced) || !c.player.hp || c.time >= f.until) {
+  if (f.motion?.action === 'down' && c.time < f.motion.end) return;
+  if (
+    (s.driving && !f.displaced && !f.roadInjury) ||
+    !c.player.hp ||
+    c.time >= f.until
+  ) {
     c.residents.delete(npc.id);
     return;
   }
@@ -339,7 +368,7 @@ function stepResident(
   if (f.motion && c.time < f.motion.end) return;
   const facing = direction(npc, target);
   if (f.reaction === 'flee') {
-    moveResident(npc, facing + Math.PI, 99, dt, map);
+    moveResident(npc, facing + Math.PI, f.roadInjury ? 46 : 99, dt, map);
   } else if (!inArc(npc, facing, target, 22, map.cover)) {
     moveResident(npc, facing, 84, dt, map);
   } else {
@@ -377,7 +406,7 @@ export function stepCombat(
   if (s.driving) {
     f.strike = undefined;
     if (f.hp) f.motion = undefined;
-  } else if (f.hp) {
+  } else if (canAct(c)) {
     if (input.attack && c.time >= f.readyAt) {
       if (input.aim && distance(s.person, input.aim) > 1)
         s.facing = direction(s.person, input.aim);

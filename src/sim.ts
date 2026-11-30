@@ -9,9 +9,15 @@ import {
   type Point,
 } from './world.ts';
 import type { Stamp } from './exploration.ts';
-import { vehicleOccupies, type TrafficKind } from './street.ts';
+import {
+  vehicleOccupies,
+  wrecked,
+  type Condition,
+  type TrafficKind,
+} from './street.ts';
 export type Car = Point & { a: number; v: number };
-export type IslandCar = Car & { id: string; kind: 'coupe' | TrafficKind };
+export type IslandCar = Car &
+  Condition & { id: string; kind: 'coupe' | TrafficKind };
 export type State = {
   person: Point;
   facing: number;
@@ -129,6 +135,7 @@ export function interact(s: State, occupied?: Occupied): boolean {
   if (garage(s)) {
     s.car = s.cars[0];
     Object.assign(s.car, parkedInBay());
+    delete s.car.damage;
     s.note = 'Gullwing Garage — Sunday Best is waiting in the striped bay.';
     return true;
   }
@@ -194,6 +201,7 @@ export function step(s: State, i: Input, dt: number, traffic?: Occupied) {
     return;
   }
   const c = s.car;
+  if (wrecked(c)) return;
   let throttle = -i.y;
   let brake = i.brake;
   if (i.mode !== 'cursor') {
@@ -266,5 +274,9 @@ export function step(s: State, i: Input, dt: number, traffic?: Occupied) {
     s.mileage += Math.hypot(x - c.x, y - c.y);
     c.x = x;
     c.y = y;
-  } else c.v = 0;
+  } else {
+    const blocked = { x, y, a: c.a, v: c.v };
+    c.v = 0;
+    return blocked;
+  }
 }

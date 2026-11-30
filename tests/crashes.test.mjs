@@ -1,0 +1,144 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Crashes } from '../src/crashes.ts';
+import { fresh, interact, step, parkedOccupies } from '../src/sim.ts';
+import { canAct, combatPose, freshCombat, stepCombat } from '../src/combat.ts';
+import { createStreet, trafficOccupies } from '../src/street.ts';
+import { toggleVehicle, vehiclePrompt } from '../src/vehicles.ts';
+import { ledger, streetRoutes, walkable } from '../src/world.ts';
+
+const dt = 1 / 60;
+function setup() {
+  const s = fresh(['ice']);
+  const street = createStreet(streetRoutes);
+  const donor = street.vehicles[0];
+  const npc = street.people[0];
+  street.vehicles = [];
+  street.people = [];
+  const world = { street, combat: freshCombat() };
+  const crashes = new Crashes();
+  assert.ok(toggleVehicle(s, world));
+  const tick = (x = 0) => {
+    const attempt = step(s, { x, y: 0, brake: false }, dt, (p, r) =>
+      trafficOccupies(street, p, r),
+    );
+    stepCombat(world.combat, s, street.people, { attack: false }, dt);
+    crashes.step(s, world, attempt);
+  };
+  return { s, street, donor, npc, world, crashes, tick };
+}
+
+test('an actual drive knocks a pedestrian down, costs health and allows recovery', () => {
+  const { s, street, world, npc, tick } = setup();
+  Object.assign(npc, { x: s.car.x + 70, y: s.car.y });
+  street.people = [npc];
+  for (let i = 0; i < 120 && !combatPose(world.combat, npc.id); i++) tick(1);
+  const injury = world.combat.residents.get(npc.id);
+  assert.equal(combatPose(world.combat, npc.id)?.action, 'down');
+  assert.ok(injury.hp < 100 && injury.hp > 0);
+  const hp = injury.hp,
+    at = { x: npc.x, y: npc.y };
+  for (let i = 0; i < 45; i++) tick(1);
+  assert.equal(injury.hp, hp, 'one pass does not deal per-tick damage');
+  assert.deepEqual({ x: npc.x, y: npc.y }, at);
+  for (let i = 0; i < 60; i++) tick();
+  assert.notEqual(combatPose(world.combat, npc.id)?.action, 'down');
+});
+
+test('parked cars and slow contact do not knock down a passerby', () => {
+  const { s, street, world, npc, crashes } = setup();
+  Object.assign(npc, { x: s.car.x, y: s.car.y });
+  street.people = [npc];
+  for (const v of [0, 12, -12]) {
+    s.car.v = v;
+    crashes.step(s, world);
+    assert.equal(combatPose(world.combat, npc.id), undefined);
+  }
+});
+
+test('a traffic impact on Romy blocks movement and attacks until she stands again', () => {
+  const { s, street, world, donor, crashes } = setup();
+  assert.ok(toggleVehicle(s, world));
+  Object.assign(donor, { ...s.person, facing: 0, speed: 55 });
+  street.vehicles = [donor];
+  crashes.step(s, world);
+  const hp = world.combat.player.hp;
+  assert.ok(!canAct(world.combat) && hp < 100);
+  for (let i = 0; i < 60; i++) {
+    stepCombat(world.combat, s, [], { attack: true }, dt);
+    crashes.step(s, world);
+    assert.equal(combatPose(world.combat)?.action, 'down');
+    assert.equal(world.combat.player.hp, hp);
+  }
+  for (let i = 0; i < 30; i++)
+    stepCombat(world.combat, s, [], { attack: false }, dt);
+  assert.ok(canAct(world.combat));
+});
+
+test('fresh impacts damage both vehicles, a held bumper does not, and wrecks clear once', () => {
+  const { s, street, world, donor, crashes, tick } = setup();
+  const start = { ...s.car };
+  Object.assign(donor, { x: start.x + 104, y: start.y, facing: 0, speed: 0 });
+  street.vehicles = [donor];
+  const mark = { x: donor.x, y: donor.y, holder: donor, queue: [donor] };
+  street.crossings.push(mark);
+  for (let i = 0; i < 120 && !donor.damage; i++) tick(1);
+  const first = s.car.damage;
+  assert.ok(first > 0 && first < 100 && donor.damage === first);
+  for (let i = 0; i < 120; i++) tick(1);
+  assert.equal(s.car.damage, first);
+  for (let attempt = 0; attempt < 12 && s.driving; attempt++) {
+    Object.assign(s.car, { x: start.x, y: start.y, v: 0, a: 0 });
+    for (let i = 0; i < 90 && s.driving; i++) tick(1);
+  }
+  assert.equal(s.car.damage, 100);
+  assert.equal(donor.damage, 100);
+  assert.ok(
+    !s.driving && walkable(s.person, 6) && !parkedOccupies(s, s.person, 6),
+  );
+  assert.deepEqual(s.stamps, ['ice']);
+  assert.equal(vehiclePrompt(s, street), '');
+  assert.ok(!street.vehicles.length && !mark.holder && !mark.queue.length);
+  assert.equal(
+    world.combat.effects.filter((e) => e.kind === 'blast').length,
+    2,
+  );
+  crashes.step(s, world);
+  assert.equal(
+    world.combat.effects.filter((e) => e.kind === 'blast').length,
+    2,
+  );
+  Object.assign(s.person, ledger);
+  assert.ok(interact(s) && !s.car.damage);
+});
+
+test('a damaged traffic vehicle retains its condition through takeover and boxed-in F exit', () => {
+  const { s, street, world, donor } = setup();
+  assert.ok(toggleVehicle(s, world));
+  Object.assign(donor, { x: 500, y: 555, facing: 0, speed: 0, damage: 65 });
+  street.vehicles = [donor];
+  s.person = { x: 500, y: 531 };
+  assert.ok(toggleVehicle(s, world));
+  assert.equal(s.car.id, donor.id);
+  assert.equal(s.car.damage, 65);
+  assert.equal(street.people.length, 1);
+  for (const [n, [dx, dy]] of [
+    [-41, 0],
+    [41, 0],
+    [0, 22],
+    [0, -22],
+  ].entries())
+    s.cars.push({
+      ...s.car,
+      id: 'parked-' + n,
+      x: s.car.x + dx,
+      y: s.car.y + dy,
+    });
+  const before = structuredClone(s.cars);
+  assert.ok(toggleVehicle(s, world));
+  assert.ok(
+    !s.driving && walkable(s.person, 6) && !parkedOccupies(s, s.person, 6),
+  );
+  assert.deepEqual(s.cars, before);
+  assert.deepEqual(s.stamps, ['ice']);
+});

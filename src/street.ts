@@ -34,23 +34,33 @@ export const trafficKinds = [
 ] as const;
 export type TrafficKind = (typeof trafficKinds)[number];
 type Pose = Point & { facing: number };
-export type StreetVehicle = Walker & {
-  kind: TrafficKind;
-  lane: Pose[];
-  room: number;
-  junction?: number;
-  hasPermit: boolean;
-};
+export type Condition = { damage?: number };
+export const wrecked = (c: Condition) => (c.damage ?? 0) >= 100;
+export type StreetVehicle = Walker &
+  Condition & {
+    kind: TrafficKind;
+    lane: Pose[];
+    room: number;
+    junction?: number;
+    hasPermit: boolean;
+  };
 type Crossing = Point & { queue: StreetVehicle[]; holder?: StreetVehicle };
 export type Street = {
   people: (StreetPerson | CombatPerson)[];
   vehicles: StreetVehicle[];
   crossings: Crossing[];
 };
+export function removeTraffic(street: Street, car: StreetVehicle) {
+  street.vehicles.splice(street.vehicles.indexOf(car), 1);
+  for (const mark of street.crossings) {
+    mark.queue = mark.queue.filter((queued) => queued !== car);
+    if (mark.holder === car) mark.holder = undefined;
+  }
+}
 type Player = {
   person: Point;
-  car: Point & { a: number; v?: number };
-  cars?: readonly (Point & { a: number })[];
+  car: Point & Condition & { a: number; v?: number };
+  cars?: readonly (Point & Condition & { a: number })[];
   driving: boolean;
 };
 export type Viewport = Point & { width: number; height: number };
@@ -237,7 +247,8 @@ function stepBlocked(
     if (d < 12 && d < Math.hypot(x - player.person.x, y - player.person.y))
       return true;
   }
-  function hits(car: Point, a: number) {
+  function hits(car: Point & Condition, a: number) {
+    if (wrecked(car)) return false;
     if (Math.abs(p.x - car.x) > 30 || Math.abs(p.y - car.y) > 30) return false;
     const d = vehicleDistance(p.x, p.y, car, a);
     return d < 14 ** 2 && d < vehicleDistance(x, y, car, a);
@@ -412,7 +423,9 @@ function playerRoom(car: StreetVehicle, p: Player['car'], driving: boolean) {
 function freeRoad(car: StreetVehicle, player: Player, street: Street) {
   const dx = Math.cos(car.facing),
     dy = Math.sin(car.facing);
-  let room = playerRoom(car, player.car, player.driving);
+  let room = wrecked(player.car)
+    ? Infinity
+    : playerRoom(car, player.car, player.driving);
   function yieldTo(p: Point, angle?: number) {
     const x = p.x - car.x,
       y = p.y - car.y;
@@ -427,9 +440,10 @@ function freeRoad(car: StreetVehicle, player: Player, street: Street) {
     const length = angle === undefined ? 5 : 21 * long + 8 * cross;
     room = Math.min(room, Math.max(0, ahead - 25 - length));
   }
-  if (!player.driving) yieldTo(player.car, player.car.a);
+  if (!player.driving && !wrecked(player.car))
+    yieldTo(player.car, player.car.a);
   for (const parked of player.cars ?? []) {
-    if (parked === player.car) continue;
+    if (parked === player.car || wrecked(parked)) continue;
     yieldTo(parked, parked.a);
     room = Math.min(room, playerRoom(car, parked, false));
   }
@@ -597,11 +611,12 @@ function runCrossing(
 // For player movement: test on-foot clearance, or the same front/middle/
 // rear circles used by the player's vehicle fit check.
 export function vehicleOccupies(
-  car: Point,
+  car: Point & Condition,
   angle: number,
   p: Point,
   radius: number,
 ) {
+  if (wrecked(car)) return false;
   const x = p.x - car.x,
     y = p.y - car.y;
   if (Math.abs(x) > 24 + radius || Math.abs(y) > 24 + radius) return false;

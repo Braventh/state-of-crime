@@ -86,6 +86,18 @@ test('aimed shot chooses first hit along the ray and exposes a short-lived trace
   assert.equal(c.effects.length, 0);
 });
 
+test('a shot starting inside a resident hits them before anyone farther down the ray', () => {
+  const { c, attack } = street([
+    resident('far', 60),
+    resident('behind', -9),
+    resident('overlap', -4),
+  ]);
+  attack('pistol');
+  assert.equal(c.residents.get('overlap').hp, 52);
+  assert.equal(c.residents.get('behind').hp, 100);
+  assert.equal(c.residents.get('far').hp, 100);
+});
+
 test('punches, swings, shots and witness sight lines respect a strip of cover', () => {
   for (const weapon of ['fists', 'club', 'pistol']) {
     const { c, tick, attack } = street([resident('hidden', 0, -24)], {

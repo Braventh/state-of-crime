@@ -202,8 +202,10 @@ function playerContact(
         dy = npc.y - player.y;
       const ahead = dx * ux + dy * uy,
         side = Math.abs(dx * uy - dy * ux);
-      if (ahead < 0 || side > 8) continue;
-      const entry = Math.max(0, ahead - Math.sqrt(64 - side * side));
+      if (side > 8) continue;
+      const halfChord = Math.sqrt(64 - side * side);
+      if (ahead + halfChord < 0) continue;
+      const entry = Math.max(0, ahead - halfChord);
       if (entry >= nearest) continue;
       nearest = entry;
     } else {

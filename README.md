@@ -14,7 +14,7 @@
 | Read a field note or use the garage                                | E / Use                               |
 | Pause and open the island chart                                    | Escape / Field Guide                  |
 
-Taking an occupied vehicle pulls its driver out. Some fight back, some chase, and others flee. Empty vehicles stay where you park them until you return to Pelican.
+Taking an occupied vehicle pulls its driver out. Some fight back, some chase, and others flee. If your vehicle is wedged, stop and press **F** (or tap **Vehicle**): Romy looks for clear footing beyond the blocked doors without moving the vehicle or resetting your field notes. Empty vehicles stay where you park them until you return to Pelican.
 
 Turns are tighter at low speed and wider at high speed. The default needs no mouse. Optional **Cursor steering** in the Field Guide uses W/Up to drive toward the pointer, S/Down to brake and reverse, and A/D for manual steering. The preference is remembered on this browser.
 

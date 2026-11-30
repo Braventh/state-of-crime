@@ -203,7 +203,7 @@ test('foot and vehicle cannot drive through the service building or water', () =
   assert.ok(c.car.x < 775);
   assert.ok(fits(c.car));
 });
-test('four keys are joined by real crossings; Widow’s Walk is pedestrian only', () => {
+test('keys are joined by real crossings; Widow’s Walk is pedestrian only', () => {
   assert.ok(walkable({ x: 898, y: 561 }, 6));
   assert.ok(!fits({ x: 898, y: 561, a: 0, v: 0 }));
   for (const b of bridges)

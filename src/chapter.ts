@@ -1,4 +1,4 @@
-import { keyBox, ledger, dropCenter, pickup, sights, start } from './world.ts';
+import { keyBox, ledger, dropCenter, pickup, sights } from './world.ts';
 
 export const stages = [
   'briefing',
@@ -36,7 +36,7 @@ export const beats = {
   },
 } as const;
 export const anchors = {
-  briefing: start,
+  briefing: { x: keyBox.x + 28, y: keyBox.y + 15 },
   pickup: keyBox,
   delivery: pickup,
   signoff: { x: dropCenter.x, y: dropCenter.y - 25 },

@@ -1,200 +1,455 @@
 export type Point = { x: number; y: number };
 export type Box = Point & { w: number; h: number };
-export type Island = Box & { r: number };
-export const WIDTH = 2992,
-  HEIGHT = 1856;
-export const islands: Island[] = [
-  { x: 60, y: 120, w: 715, h: 1420, r: 110 },
-  { x: 1010, y: 108, w: 1730, h: 754, r: 115 },
-  { x: 985, y: 1045, w: 915, h: 638, r: 145 },
-  { x: 2140, y: 996, w: 726, h: 748, r: 150 },
+export type Island = Box & { name: string; coast: Point[] };
+export const WIDTH = 4592,
+  HEIGHT = 1360;
+
+type Pair = [number, number];
+const points = (pairs: Pair[]): Point[] => pairs.map(([x, y]) => ({ x, y }));
+
+// Cut the corners of the surveyed contour once. The resulting polyline is
+// the actual shoreline for the chart, terrain paint, surf and physics.
+function key(name: string, knots: Pair[]): Island {
+  const coast = knots.flatMap(([x, y], i) => {
+    const [u, v] = knots[(i + 1) % knots.length];
+    return [
+      { x: 0.82 * x + 0.18 * u, y: 0.82 * y + 0.18 * v },
+      { x: 0.18 * x + 0.82 * u, y: 0.18 * y + 0.82 * v },
+    ];
+  });
+  const xs = coast.map((p) => p.x),
+    ys = coast.map((p) => p.y);
+  const x = Math.min(...xs),
+    y = Math.min(...ys);
+  return { name, coast, x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
+export const islands = [
+  key('Pelican Key', [
+    [72, 448],
+    [136, 325],
+    [246, 286],
+    [332, 224],
+    [490, 201],
+    [561, 245],
+    [662, 218],
+    [791, 270],
+    [777, 395],
+    [736, 448],
+    [771, 525],
+    [778, 607],
+    [710, 646],
+    [700, 709],
+    [764, 744],
+    [749, 830],
+    [601, 879],
+    [527, 852],
+    [426, 930],
+    [300, 954],
+    [231, 885],
+    [250, 789],
+    [173, 742],
+    [187, 685],
+    [112, 640],
+    [134, 567],
+    [73, 537],
+  ]),
+  key('Gullwing Key', [
+    [970, 291],
+    [1102, 227],
+    [1140, 157],
+    [1280, 111],
+    [1392, 169],
+    [1436, 253],
+    [1530, 278],
+    [1544, 341],
+    [1647, 366],
+    [1728, 447],
+    [1710, 512],
+    [1760, 565],
+    [1716, 635],
+    [1613, 638],
+    [1553, 702],
+    [1482, 689],
+    [1407, 790],
+    [1305, 846],
+    [1153, 867],
+    [1056, 821],
+    [966, 840],
+    [977, 734],
+    [1038, 652],
+    [998, 605],
+    [991, 541],
+    [958, 518],
+    [984, 428],
+    [953, 382],
+  ]),
+  key('Lowhook Key', [
+    [1878, 457],
+    [2017, 478],
+    [2114, 380],
+    [2210, 408],
+    [2242, 510],
+    [2320, 539],
+    [2368, 649],
+    [2501, 664],
+    [2554, 711],
+    [2504, 760],
+    [2589, 796],
+    [2550, 858],
+    [2440, 882],
+    [2354, 955],
+    [2208, 981],
+    [2107, 920],
+    [1972, 924],
+    [1921, 861],
+    [1948, 776],
+    [1977, 705],
+    [2024, 649],
+    [1920, 635],
+    [1862, 586],
+  ]),
+  key('Glassfin Key', [
+    [2725, 717],
+    [2849, 703],
+    [2956, 586],
+    [3055, 625],
+    [3136, 559],
+    [3260, 608],
+    [3315, 674],
+    [3294, 748],
+    [3388, 764],
+    [3463, 843],
+    [3492, 935],
+    [3422, 958],
+    [3386, 1028],
+    [3265, 1041],
+    [3226, 1136],
+    [3116, 1195],
+    [3032, 1156],
+    [3058, 1044],
+    [2962, 980],
+    [2983, 895],
+    [2867, 869],
+    [2753, 871],
+    [2705, 808],
+  ]),
+  key('Latch Ferry Key', [
+    [3692, 822],
+    [3806, 822],
+    [3860, 752],
+    [3851, 653],
+    [3919, 571],
+    [4010, 551],
+    [4108, 454],
+    [4239, 462],
+    [4266, 536],
+    [4398, 570],
+    [4431, 659],
+    [4380, 748],
+    [4421, 827],
+    [4510, 847],
+    [4478, 920],
+    [4381, 968],
+    [4299, 1062],
+    [4167, 1093],
+    [4090, 1010],
+    [4016, 985],
+    [3912, 1015],
+    [3848, 969],
+    [3774, 971],
+    [3686, 946],
+  ]),
 ];
-export const spans = [345, 1335];
-export const footbridge = { x: 741, y: 545, w: 300, h: 33 };
-export const bridges = [
-  ...spans.map((y) => ({ x: 740, y: y - 26, w: 308, h: 52 })),
-  { x: 1211, y: 839, w: 58, h: 231 },
-  { x: 2451, y: 839, w: 58, h: 186 },
-];
+
+export function traceCoast(c: CanvasRenderingContext2D, b: Island) {
+  c.beginPath();
+  c.moveTo(b.coast[0].x, b.coast[0].y);
+  for (let i = 1; i < b.coast.length; i++) c.lineTo(b.coast[i].x, b.coast[i].y);
+  c.closePath();
+}
+
+export const spans = [345, 775];
 export const westX = 525,
   eastX = 1240;
 export const pickup = { x: 384, y: 550 };
-export const start = { x: 1100, y: 555 };
+export const start = { x: 410, y: 555 };
 export const keyBox = { x: 1072, y: 540 };
 export const ledger = { x: 1399, y: 486 };
 export const drop: Box = { x: 1421, y: 503, w: 75, h: 76 };
 export const dropCenter = { x: drop.x + drop.w / 2, y: drop.y + drop.h / 2 };
+
+const span = (name: string, x: number, end: number, y: number, h = 58) => ({
+  name,
+  x,
+  y: y - h / 2,
+  w: end - x,
+  h,
+});
+export const footbridge = span('Widow’s Walk', 726, 1047, 561.5, 33);
+export const bridges = [
+  span('North Span', 728, 1028, spans[0]),
+  span('South Span', 701, 1030, spans[1]),
+  span('Tide Cut', 1676, 1937, 550),
+  span('Bottle Strait', 2470, 2800, 795),
+  span('Latch Causeway', 3397, 3775, 900),
+];
+
+const service: Pair[] = [
+  [195, 345],
+  [westX, 345],
+  [westX, 584],
+  [195, 584],
+];
+const twinSpans: Pair[] = [
+  [westX, 345],
+  [eastX, 345],
+  [eastX, 775],
+  [westX, 775],
+];
+const highway: Pair[] = [
+  [eastX, 550],
+  [2180, 550],
+  [2180, 795],
+  [3140, 795],
+  [3140, 900],
+  [4180, 900],
+];
+const iceRoad: Pair[] = [
+  [2180, 682],
+  [2366, 682],
+  [2366, 795],
+  [2180, 795],
+];
+const glassRoad: Pair[] = [
+  [3140, 795],
+  [3250, 795],
+  [3250, 994],
+  [3140, 994],
+];
+const ferryRoad: Pair[] = [
+  [3960, 900],
+  [3960, 655],
+  [4180, 655],
+  [4180, 900],
+];
+const ring = (p: Pair[]) => [...p, p[0]];
+function segments(route: Pair[], width: number): Box[] {
+  return route.slice(1).map(([x, y], i) => {
+    const [u, v] = route[i];
+    return {
+      x: Math.min(x, u) - width / 2,
+      y: Math.min(y, v) - width / 2,
+      w: Math.abs(x - u) + width,
+      h: Math.abs(y - v) + width,
+    };
+  });
+}
+export const roads = [
+  ...[service, twinSpans, iceRoad, glassRoad, ferryRoad].flatMap((p) =>
+    segments(ring(p), 58),
+  ),
+  ...segments(highway, 58),
+];
+export const pads: Box[] = [
+  { x: 235, y: 471, w: 230, h: 125 },
+  { x: 1290, y: 451, w: 278, h: 115 },
+  { x: 1995, y: 794, w: 138, h: 84 },
+  { x: 3294, y: 945, w: 76, h: 54 },
+  { x: 4043, y: 802, w: 111, h: 62 },
+];
+
+const promenades: Pair[][] = [
+  [
+    [358, 539],
+    [485, 539],
+    [485, 402],
+  ],
+  [
+    [1130, 561],
+    [1032, 561],
+    [714, 561],
+    [605, 561],
+  ],
+  [
+    [1290, 595],
+    [1525, 595],
+    [1525, 655],
+  ],
+  [
+    [1988, 503],
+    [2140, 503],
+    [2140, 634],
+  ],
+  [
+    [2223, 842],
+    [2448, 842],
+  ],
+  [
+    [3097, 754],
+    [3097, 934],
+    [3016, 934],
+  ],
+  [
+    [3290, 937],
+    [3364, 937],
+  ],
+  [
+    [4002, 696],
+    [4002, 852],
+    [4120, 852],
+  ],
+];
+export const walks = promenades.flatMap((p) => segments(p, 16));
+
+// Offset each axis-aligned loop to the right of travel, clipping corners so
+// actors take short diagonal turns rather than snapping at an intersection.
+function rightLane(loop: Pair[]) {
+  return loop.flatMap(([x, y], i) => {
+    const [a, b] = loop[(i + loop.length - 1) % loop.length];
+    const [c, d] = loop[(i + 1) % loop.length];
+    const ax = Math.sign(x - a),
+      ay = Math.sign(y - b),
+      bx = Math.sign(c - x),
+      by = Math.sign(d - y);
+    const ox = x - (ay + by) * 13,
+      oy = y + (ax + bx) * 13;
+    return [
+      { x: ox - ax * 9, y: oy - ay * 9 },
+      { x: ox + bx * 9, y: oy + by * 9 },
+    ];
+  });
+}
+
+const coastRun: Pair[] = [
+  ...highway,
+  [4180, 655],
+  [3960, 655],
+  [3960, 900],
+  ...highway.slice(1, -1).reverse(),
+  [eastX, 550],
+  [eastX, 775],
+  [westX, 775],
+  [westX, 345],
+  [eastX, 345],
+];
+export const streetRoutes = {
+  lanes: [
+    service,
+    twinSpans.slice().reverse(),
+    coastRun,
+    iceRoad,
+    glassRoad,
+    ferryRoad,
+  ].map(rightLane),
+  walks: promenades.map(points),
+};
+
 export const signs = [
   {
-    x: 564,
+    x: 576,
     y: 495,
     w: 126,
     h: 42,
     top: '↑ NORTH SPAN',
     bottom: '↓ SOUTH SPAN',
   },
-  {
-    x: 1047,
-    y: 1258,
-    w: 142,
-    h: 40,
-    top: 'GULLWING YARD',
-    bottom: '↑ TIDE CUT',
-  },
-  {
-    x: 1278,
-    y: 598,
-    w: 142,
-    h: 42,
-    top: 'GULLWING YARD',
-    bottom: '↑ NEXT RIGHT',
-  },
-  {
-    x: 2240,
-    y: 602,
-    w: 150,
-    h: 42,
-    top: 'LATCH FERRY',
-    bottom: '→ THEN SOUTH',
-  },
+  { x: 1304, y: 617, w: 130, h: 40, top: 'CHAIN ROAD', bottom: 'LOWHOOK →' },
+  { x: 2010, y: 601, w: 108, h: 38, top: 'ICE WORKS', bottom: 'NEXT RIGHT' },
+  { x: 2990, y: 855, w: 94, h: 36, top: 'GLASSFIN', bottom: 'CANTEEN ↓' },
+  { x: 4036, y: 696, w: 104, h: 33, top: 'LAST FERRY', bottom: 'TICKETS ↓' },
 ];
-export const roads: Box[] = [
-  ...spans.map((y) => ({
-    x: westX - 29,
-    y: y - 26,
-    w: eastX - westX + 58,
-    h: 52,
-  })),
-  { x: westX - 29, y: 242, w: 58, h: 1145 },
-  { x: eastX - 29, y: 226, w: 58, h: 1145 },
-  { x: 238, y: 548, w: 291, h: 50 },
-  { x: eastX, y: 525, w: 1269, h: 50 },
-  { x: 223, y: 981, w: 302, h: 48 },
-  { x: 223, y: 1000, w: 48, h: 359 },
-  { x: 223, y: 1311, w: 303, h: 48 },
-  { x: 1240, y: 1310, w: 485, h: 50 },
-  { x: 1675, y: 1170, w: 50, h: 374 },
-  { x: 1370, y: 1494, w: 340, h: 50 },
-  { x: 1370, y: 1330, w: 50, h: 210 },
-  { x: 1765, y: 316, w: 743, h: 50 },
-  { x: 1765, y: 316, w: 50, h: 259 },
-  { x: 2451, y: 316, w: 58, h: 1208 },
-  { x: 2240, y: 1175, w: 436, h: 50 },
-  { x: 2626, y: 1175, w: 50, h: 365 },
-  { x: 2240, y: 1490, w: 436, h: 50 },
-  { x: 2240, y: 1200, w: 50, h: 330 },
-];
-export const walks: Box[] = [
-  { x: 420, y: 548, w: 825, h: 25 },
-  { x: 1040, y: 517, w: 95, h: 45 },
-];
-export const pads: Box[] = [
-  { x: 235, y: 471, w: 230, h: 125 },
-  { x: 1290, y: 451, w: 278, h: 153 },
-  { x: 1630, y: 1142, w: 176, h: 111 },
-  { x: 2520, y: 1410, w: 156, h: 130 },
-  { x: 183, y: 935, w: 130, h: 94 },
-];
+
 export const lotBlocks: Box[] = Array.from({ length: 5 }, (_, i) => ({
   x: 320 + i * 22,
   y: 615,
   w: 12,
   h: 8,
 }));
-export const wheelStops: Box[] = pads.flatMap((p) => {
+export const wheelStops = pads.flatMap((p) => {
   const stops: Box[] = [];
   for (let x = p.x + 12; x < p.x + p.w - 18; x += 41)
     stops.push({ x: x + 7, y: p.y + 9, w: 20, h: 4 });
   return stops;
 });
-export type Front = 'flats' | 'ice' | 'ferry' | 'watch';
-export type Building = Box & { color: string; label?: string; front?: Front };
+export type Front = 'flats' | 'ice' | 'ferry' | 'watch' | 'canteen';
+export type Building = Box & { label?: string; front?: Front };
 export const buildings: Building[] = [
-  { x: 231, y: 407, w: 171, h: 73, color: '#e79b73', label: 'PELICAN SERVICE' },
-  { x: 198, y: 230, w: 92, h: 54, color: '#77a7a0' },
-  { x: 325, y: 202, w: 89, h: 70, color: '#d6a775' },
-  { x: 579, y: 202, w: 78, h: 62, color: '#9dbbad' },
-  { x: 579, y: 424, w: 92, h: 62, color: '#da9578' },
-  { x: 573, y: 587, w: 85, h: 79, color: '#d8bf83' },
-  { x: 235, y: 657, w: 121, h: 57, color: '#99b3a4' },
-  { x: 282, y: 770, w: 113, h: 59, color: '#df9d8a' },
-  { x: 573, y: 810, w: 88, h: 55, color: '#82a9a1' },
-  { x: 1320, y: 372, w: 184, h: 76, color: '#c09b7e', label: 'GULLWING YARD' },
-  { x: 1113, y: 203, w: 81, h: 71, color: '#cf927c' },
-  { x: 1340, y: 207, w: 85, h: 62, color: '#8fae99' },
-  { x: 1485, y: 233, w: 70, h: 73, color: '#d9b57f' },
-  { x: 1020, y: 444, w: 112, h: 73, color: '#acc1ab', front: 'flats' },
-  { x: 1102, y: 621, w: 63, h: 62, color: '#d6a27c' },
-  { x: 1350, y: 642, w: 100, h: 58, color: '#86afa7' },
-  { x: 1470, y: 785, w: 91, h: 60, color: '#ca9579' },
-  { x: 1314, y: 787, w: 87, h: 58, color: '#c5b986' },
-  { x: 1620, y: 1092, w: 166, h: 46, color: '#8fae99', front: 'ice' },
-  { x: 2510, y: 1324, w: 102, h: 64, color: '#e79b73', front: 'ferry' },
-  { x: 198, y: 866, w: 100, h: 64, color: '#d8bf83', front: 'watch' },
+  { x: 231, y: 407, w: 171, h: 73, label: 'PELICAN SERVICE' },
+  { x: 290, y: 668, w: 114, h: 57, front: 'watch' },
+  { x: 1320, y: 372, w: 184, h: 76, label: 'GULLWING YARD' },
+  { x: 1020, y: 444, w: 112, h: 73, front: 'flats' },
+  { x: 1997, y: 740, w: 136, h: 50, front: 'ice' },
+  { x: 3294, y: 802, w: 100, h: 47, front: 'canteen' },
+  { x: 4050, y: 745, w: 87, h: 51, front: 'ferry' },
   ...[
-    [1650, 404],
-    [1894, 404],
-    [2024, 219],
-    [2180, 242],
-    [2316, 425],
-    [2540, 452],
-    [1825, 677],
-    [1980, 689],
-    [2150, 656],
-    [242, 1100],
-    [346, 1198],
-    [428, 1410],
-    [1152, 1184],
-    [1495, 1187],
-    [1528, 1436],
-    [2300, 1100],
-    [2520, 1080],
-    [2315, 1374],
-  ].map(([x, y], i) => ({
-    x,
-    y,
-    w: 75 + (i % 3) * 13,
-    h: 48 + (i % 2) * 9,
-    color: '#a5aba0',
-  })),
+    [320, 245],
+    [416, 244],
+    [585, 268],
+    [610, 399],
+    [584, 624],
+    [294, 822],
+    [1090, 264],
+    [1299, 220],
+    [1328, 279],
+    [1455, 304],
+    [1350, 685],
+    [1112, 665],
+    [2050, 588],
+    [2148, 439],
+    [2242, 588],
+    [2407, 703],
+    [2235, 874],
+    [2897, 696],
+    [3012, 672],
+    [3154, 655],
+    [3175, 714],
+    [3142, 1040],
+    [3085, 1083],
+    [3985, 574],
+    [4084, 550],
+    [4220, 601],
+    [4240, 694],
+    [4280, 773],
+    [4224, 942],
+    [3840, 809],
+  ].map(([x, y], i) => ({ x, y, w: 60 + (i % 3) * 11, h: 43 + (i % 2) * 8 })),
 ];
 export const sights = [
   {
     id: 'weather',
     name: 'Squall Watch',
-    x: 276,
-    y: 974,
-    district: 'Squall Watch Road',
+    x: 347,
+    y: 739,
+    district: 'Pelican Key',
     note: 'The storm board lists every hurricane since 1960. Somebody keeps adding ex-wives.',
   },
   {
     id: 'ice',
     name: 'Cracked Ice Works',
-    x: 1754,
-    y: 1193,
+    x: 2074,
+    y: 823,
     district: 'Lowhook Key',
     note: 'A freezer door advertises BAIT / ICE / WEDDINGS. Only two prices are crossed out.',
   },
   {
     id: 'ferry',
     name: 'Latch Ferry',
-    x: 2554,
-    y: 1473,
+    x: 4091,
+    y: 813,
     district: 'Latch Ferry Key',
     note: 'The last sailing was twelve summers ago. The ticket machine still takes exact change.',
   },
 ] as const;
-export function placeName(p: Point) {
-  if (inBox(p, footbridge)) return 'Widow’s Walk';
-  if (inBox(p, bridges[0])) return 'North Span';
-  if (inBox(p, bridges[1])) return 'South Span';
-  if (inBox(p, bridges[2])) return 'Tide Cut';
-  if (inBox(p, bridges[3])) return 'Latch Causeway';
-  if (p.x < 800) return p.y > 855 ? 'Squall Watch Road' : 'Pelican Key';
-  if (p.y > 985) return p.x > 2000 ? 'Latch Ferry Key' : 'Lowhook Key';
-  if (p.x < 1195) return 'Gullwing Flats';
-  return p.x < 1630 ? 'Gullwing Yard' : 'Boxcar Quay';
-}
+
+export const docks: Box[] = [
+  { x: 50, y: 473, w: 66, h: 13 },
+  { x: 52, y: 505, w: 62, h: 13 },
+  { x: 1868, y: 835, w: 83, h: 13 },
+  { x: 1889, y: 866, w: 72, h: 13 },
+  { x: 4370, y: 711, w: 82, h: 13 },
+  { x: 4360, y: 740, w: 88, h: 13 },
+];
 export function inBox(p: Point, b: Box, margin = 0) {
   return (
     p.x >= b.x + margin &&
@@ -205,9 +460,43 @@ export function inBox(p: Point, b: Box, margin = 0) {
 }
 export function onIsland(p: Point, b: Island, margin = 0) {
   if (!inBox(p, b, margin)) return false;
-  const dx = p.x - Math.max(b.x + b.r, Math.min(b.x + b.w - b.r, p.x));
-  const dy = p.y - Math.max(b.y + b.r, Math.min(b.y + b.h - b.r, p.y));
-  return Math.hypot(dx, dy) <= b.r - margin;
+  let inside = false;
+  for (let i = 0, j = b.coast.length - 1; i < b.coast.length; j = i++) {
+    const a = b.coast[j],
+      z = b.coast[i];
+    const dx = z.x - a.x,
+      dy = z.y - a.y;
+    if (a.y > p.y !== z.y > p.y && p.x < a.x + ((p.y - a.y) * dx) / dy)
+      inside = !inside;
+    if (margin !== 0) {
+      const t = Math.max(
+        0,
+        Math.min(
+          1,
+          ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy),
+        ),
+      );
+      if (
+        (p.x - a.x - t * dx) ** 2 + (p.y - a.y - t * dy) ** 2 <
+        margin * margin
+      )
+        return margin < 0;
+    }
+  }
+  return inside;
+}
+export function placeName(p: Point) {
+  for (const b of [footbridge, ...bridges]) if (inBox(p, b)) return b.name;
+  return islands.find((b) => onIsland(p, b))?.name ?? 'Rattlechain Sound';
+}
+export function openWater(p: Point, clearance = 0) {
+  return (
+    inBox(p, { x: 0, y: 0, w: WIDTH, h: HEIGHT }, clearance) &&
+    !islands.some((b) => onIsland(p, b, -20 - clearance)) &&
+    !bridges.some((b) => inBox(p, b, -8 - clearance)) &&
+    !inBox(p, footbridge, -8 - clearance) &&
+    !docks.some((b) => inBox(p, b, -6 - clearance))
+  );
 }
 export function rng(seed: number) {
   return () =>
@@ -223,12 +512,14 @@ function placePalms() {
     ...buildings,
     ...lotBlocks,
     ...signs,
+    ...sights.map((p) => ({ ...p, w: 0, h: 0 })),
+    footbridge,
   ];
-  for (let n = 0; n < 950; n++) {
+  for (let n = 0; n < 1550; n++) {
     const p = { x: rand() * WIDTH, y: rand() * HEIGHT };
     if (
       islands.some((b) => onIsland(p, b, 14)) &&
-      !keepClear.some((b) => inBox(p, b, -14))
+      !keepClear.some((b) => inBox(p, b, -18))
     ) {
       results.push({ ...p, scale: 0.48 + rand() * 0.62 });
     }

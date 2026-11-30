@@ -106,6 +106,12 @@ export function paintFront(c: C, b: Box, kind: Front) {
     panel('FERRY TICKETS', 17, 38, 77, '#325c5a');
     rect(22, 64, 28, 13, '#253d3e');
     rect(20, 77, 33, 3, '#bdad8a');
+  } else if (kind === 'canteen') {
+    rect(5, 51, 102, 14, '#da9870');
+    for (let x = 7; x < 103; x += 16) rect(x, 51, 8, 15, '#f3dca4');
+    rect(9, 65, 2, 21, '#e4c594');
+    rect(103, 65, 2, 21, '#e4c594');
+    panel('GLASSFIN CANTEEN', 12, 35, 88, '#347777');
   } else {
     rect(57, 9, 17, 38, '#c6c0a1');
     rect(57, 20, 17, 8, '#c26f51');

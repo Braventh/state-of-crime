@@ -20,6 +20,7 @@ import {
   stepStreet,
   inStreetView,
   trafficOccupies,
+  wrecked,
 } from './street.ts';
 import { TrafficView } from './trafficView.ts';
 import {
@@ -27,6 +28,7 @@ import {
   stepCombat,
   isEngaged,
   combatPose,
+  canAct as playerCanAct,
   type Weapon,
 } from './combat.ts';
 import {
@@ -48,6 +50,7 @@ import {
   carName,
   type DriveMode,
 } from './sim.ts';
+import { Crashes } from './crashes.ts';
 import { toggleVehicle, vehiclePrompt } from './vehicles.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
@@ -124,6 +127,7 @@ class Isles extends Phaser.Scene {
   person!: CharacterView;
   street = createStreet(streetRoutes);
   combat = freshCombat();
+  crashes = new Crashes();
   residents = new Map<string, CharacterView>();
   traffic!: TrafficView;
   effects!: Phaser.GameObjects.Graphics;
@@ -329,6 +333,7 @@ class Isles extends Phaser.Scene {
     el('restart').onclick = () => {
       this.state = fresh(this.state.stamps);
       this.combat = freshCombat();
+      this.crashes = new Crashes();
       this.street = createStreet(streetRoutes);
       for (const sprite of this.cars) sprite.destroy();
       this.cars.length = 0;
@@ -430,7 +435,7 @@ class Isles extends Phaser.Scene {
     el('dialog-body').textContent =
       'Walk with WASD or arrows. Press F beside any vehicle to get in. Taking an occupied vehicle pulls its driver out; they may fight, chase or flee. ' +
       tip +
-      ' Stop and press F to get out. On foot: Shift to run, 1 fists, 2 club, 3 pistol. G attacks ahead; click or tap to aim and attack. Use Gear on touchscreens. Press E at marked places for field notes or the garage.';
+      ' Stop and press F to get out, even with blocked doors. Crashes damage both vehicles; at zero body condition a vehicle explodes. Moving cars can knock people down. On foot: Shift to run, 1 fists, 2 club, 3 pistol. G attacks ahead; click or tap to aim and attack. Use Gear on touchscreens. Press E at marked places for field notes or the garage.';
   }
   dialog() {
     this.open = true;
@@ -461,7 +466,7 @@ class Isles extends Phaser.Scene {
       const wasDriving = s.driving;
       const n = s.stamps.length;
       if (
-        this.combat.player.hp > 0 &&
+        playerCanAct(this.combat) &&
         (action === 'vehicle'
           ? toggleVehicle(s, this)
           : interact(s, this.occupied))
@@ -493,7 +498,9 @@ class Isles extends Phaser.Scene {
     };
     this.remainder += Math.min(ms / 1000, 0.15);
     while (this.remainder >= fixed) {
-      if (this.combat.player.hp > 0) step(s, i, fixed, this.occupied);
+      const attempted = playerCanAct(this.combat)
+        ? step(s, i, fixed, this.occupied)
+        : undefined;
       stepCombat(
         this.combat,
         s,
@@ -506,6 +513,7 @@ class Isles extends Phaser.Scene {
         this.combatGround,
       );
       this.attack = undefined;
+      this.crashes.step(s, this, attempted, this.cameras.main.worldView);
       stepStreet(this.street, fixed, s, this.busy, this.cameras.main.worldView);
       this.tipRemaining = Math.max(0, this.tipRemaining - fixed);
       this.remainder -= fixed;
@@ -534,7 +542,8 @@ class Isles extends Phaser.Scene {
       i.y ||
       s.car.v ||
       held('KeyG') ||
-      !this.combat.player.hp ||
+      !playerCanAct(this.combat) ||
+      this.combat.effects.length ||
       this.combat.residents.size
         ? 0
         : this.idleMs + ms;
@@ -556,8 +565,8 @@ class Isles extends Phaser.Scene {
     if (tip.hidden !== hideTip) tip.hidden = hideTip;
     const s = this.state,
       p = s.driving ? s.car : s.person,
-      t = s.driving ? undefined : s.car,
-      canAct = this.combat.player.hp > 0,
+      t = s.driving || wrecked(s.car) ? undefined : s.car,
+      canAct = playerCanAct(this.combat),
       use = canAct ? prompt(s, this.occupied) : '',
       vehicle = canAct ? vehiclePrompt(s, this.street) : '';
     const touch = el('touch');
@@ -574,6 +583,7 @@ class Isles extends Phaser.Scene {
           0,
         ));
       sprite
+        .setVisible(!wrecked(car))
         .setPosition(car.x, car.y)
         .setFrame(carFrame(car.a))
         .setDepth(car.y);
@@ -592,7 +602,7 @@ class Isles extends Phaser.Scene {
     this.traffic.draw(this.street, viewport);
     const foreground: Point[] = [];
     for (const car of s.cars)
-      if (inStreetView(car, viewport)) foreground.push(car);
+      if (!wrecked(car) && inStreetView(car, viewport)) foreground.push(car);
     for (const p of this.street.people) {
       let view = this.residents.get(p.id);
       if (!inStreetView(p, viewport)) {
@@ -610,8 +620,35 @@ class Isles extends Phaser.Scene {
     for (const v of this.street.vehicles)
       if (inStreetView(v, viewport)) foreground.push(v);
     this.effects.clear();
+    for (const c of [...s.cars, ...this.street.vehicles]) {
+      if (!c.damage || wrecked(c) || !inStreetView(c, viewport)) continue;
+      const a = 'facing' in c ? c.facing : c.a;
+      const x = c.x + 12 * Math.cos(a),
+        y = c.y + 10 * Math.sin(a) - 7;
+      this.effects
+        .lineStyle(2, 0x463c3a)
+        .lineBetween(x - 3, y - 1, x + 2, y + 2);
+      if (c.damage < 50) continue;
+      this.effects.fillStyle(0x49515a, 0.78).fillCircle(x, y - 4, 3);
+      this.effects
+        .fillStyle(0x798381, 0.7)
+        .fillCircle(x + 2, y - 9, c.damage > 75 ? 6 : 4);
+    }
     for (const e of this.combat.effects) {
-      if (e.kind === 'trace')
+      if (e.kind === 'blast') {
+        const phase = Math.min(1, 1 - e.life / 0.7);
+        const x = e.to.x,
+          y = e.to.y - 6;
+        this.effects
+          .fillStyle(0x444751, 1 - phase)
+          .fillCircle(x, y - phase * 16, 10 + phase * 17);
+        this.effects
+          .lineStyle(4, 0xef8d4b, 1 - phase)
+          .strokeCircle(x, y, 8 + phase * 30);
+        this.effects
+          .fillStyle(0xffdb7f, (1 - phase) ** 2)
+          .fillCircle(x, y, 6 + phase * 13);
+      } else if (e.kind === 'trace')
         this.effects
           .lineStyle(2, 0xffeaa4, Math.min(0.9, e.life * 8))
           .lineBetween(e.from.x, e.from.y - 8, e.to.x, e.to.y - 8);
@@ -656,7 +693,7 @@ class Isles extends Phaser.Scene {
     }
     setText(
       hud.objective,
-      this.combat.player.hp > 0
+      playerCanAct(this.combat)
         ? objective(s, this.occupied)
         : 'Knocked down. Catch your breath to get back up.',
     );
@@ -670,7 +707,10 @@ class Isles extends Phaser.Scene {
     setText(
       hud.mode,
       s.driving
-        ? carName(s.car.kind).toUpperCase()
+        ? carName(s.car.kind).toUpperCase() +
+            ' · BODY ' +
+            (100 - (s.car.damage ?? 0)) +
+            '%'
         : 'ON FOOT · ' + this.combat.weapon.toUpperCase(),
     );
     setText(hud.unit, s.driving ? 'MPH' : 'HP');

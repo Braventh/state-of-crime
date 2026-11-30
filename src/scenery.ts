@@ -1,4 +1,4 @@
-import { buildings, palms, type Box, type Point } from './world.ts';
+import { buildings, palms, type Box, type Point, type Front } from './world.ts';
 
 export const frames = {
   garage: [0, 0, 216, 120],
@@ -16,6 +16,7 @@ export const frames = {
 export type Prop = Box & {
   frame: 'garage' | 'bungalow' | 'shop' | 'yard' | 'palm';
   base: number;
+  front?: Front;
 };
 export const scenery: Prop[] = [
   ...buildings.map((b, i): Prop => {
@@ -29,6 +30,7 @@ export const scenery: Prop[] = [
       h: b.h + rise,
       base: b.y + b.h,
       frame,
+      front: b.front,
     };
   }),
   ...palms.map((p): Prop => {
@@ -60,6 +62,59 @@ type C = CanvasRenderingContext2D;
 export function paintProp(c: C, atlas: CanvasImageSource, b: Prop) {
   const [sx, sy, sw, sh] = frames[b.frame];
   c.drawImage(atlas, sx, sy, sw, sh, b.x, b.y, b.w, b.h);
+  if (b.front) paintFront(c, b, b.front);
+}
+export function paintFront(c: C, b: Box, kind: Front) {
+  c.save();
+  c.translate(b.x, b.y);
+  c.scale(b.w / 112, b.h / 88);
+  const rect = (x: number, y: number, w: number, h: number, k: string) => {
+    c.fillStyle = k;
+    c.fillRect(x, y, w, h);
+  };
+  const panel = (
+    text: string,
+    x: number,
+    y: number,
+    w: number,
+    col: string,
+  ) => {
+    rect(x - 1, y - 1, w + 2, 13, '#243536');
+    rect(x, y, w, 10, col);
+    c.fillStyle = '#fff0c7';
+    c.font = 'bold 8px monospace';
+    c.textAlign = 'center';
+    c.fillText(text, x + w / 2, y + 8);
+  };
+  if (kind === 'flats') {
+    rect(5, 59, 101, 3, '#283d42');
+    rect(7, 56, 99, 2, '#eee0bd');
+    for (let x = 8; x < 105; x += 9) rect(x, 49, 2, 9, '#d0c4a8');
+    rect(6, 48, 98, 2, '#f3d5af');
+    for (let i = 0; i < 10; i++)
+      rect(64 + i * 3, 61 + i * 2, 17, 2, i % 2 ? '#5d6863' : '#cbbaa1');
+    panel('FLATS / 02', 8, 70, 52, '#854e43');
+  } else if (kind === 'ice') {
+    for (let x = 15; x < 90; x += 24) {
+      rect(x, 52, 21, 35, '#304c51');
+      for (let y = 54; y < 85; y += 4) rect(x + 1, y, 19, 2, '#8daab1');
+    }
+    panel('CRACKED ICE WORKS', 12, 34, 89, '#345e68');
+  } else if (kind === 'ferry') {
+    for (let i = 0; i < 10; i++)
+      rect(5 + i * 10, 54, 10, 7, i % 2 ? '#e9c8a6' : '#a65648');
+    panel('FERRY TICKETS', 17, 38, 77, '#325c5a');
+    rect(22, 64, 28, 13, '#253d3e');
+    rect(20, 77, 33, 3, '#bdad8a');
+  } else {
+    rect(57, 9, 17, 38, '#c6c0a1');
+    rect(57, 20, 17, 8, '#c26f51');
+    rect(55, 8, 22, 3, '#524844');
+    rect(59, 3, 14, 6, '#ffce75');
+    rect(56, 1, 20, 3, '#474c47');
+    panel('SQUALL WATCH', 17, 63, 77, '#566c56');
+  }
+  c.restore();
 }
 export function tile(
   c: C,

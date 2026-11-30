@@ -1,19 +1,21 @@
 import {
-  WIDTH,
-  HEIGHT,
   islands,
   bridges,
+  walks,
+  footbridge,
+  sights,
+  keyBox,
+  ledger,
   roads,
   pads,
   spans,
   westX,
   eastX,
   drop,
-  inBox,
   lotBlocks,
   wheelStops,
   signs,
-  rng,
+  type Box,
 } from './world.ts';
 import { scenery, paintProp, tile } from './scenery.ts';
 type C = CanvasRenderingContext2D;
@@ -55,16 +57,21 @@ function txt(
   c.textAlign = 'center';
   c.fillText(s, x, y);
 }
-export function paintWorld(c: C, atlas: CanvasImageSource) {
-  const rand = rng(905);
+export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
+  c.translate(-chunk.x, -chunk.y);
+  const near = (b: Box) =>
+    b.x + b.w + 60 >= chunk.x &&
+    b.x - 60 <= chunk.x + chunk.w &&
+    b.y + b.h + 60 >= chunk.y &&
+    b.y - 60 <= chunk.y + chunk.h;
   const water = tile(c, atlas, 'water'),
     sand = tile(c, atlas, 'sand'),
     grass = tile(c, atlas, 'grass');
   const asphalt = tile(c, atlas, 'asphalt'),
     concrete = tile(c, atlas, 'concrete');
   c.fillStyle = water;
-  c.fillRect(0, 0, WIDTH, HEIGHT);
-  for (const b of islands) {
+  c.fillRect(chunk.x, chunk.y, chunk.w, chunk.h);
+  for (const b of islands.filter(near)) {
     for (const [d, col] of [
       [20, '#7ab7af'],
       [12, '#d1e3bd'],
@@ -86,31 +93,68 @@ export function paintWorld(c: C, atlas: CanvasImageSource) {
     for (let i = 0; i < 14; i++)
       fill(c, i % 2 ? '#b69770' : '#c4a884', x - 39 + i * 5, y, 4, 13);
   }
-  for (const b of roads) {
+  for (const b of walks) {
+    c.fillStyle = concrete;
+    c.fillRect(b.x, b.y, b.w, b.h);
+  }
+  for (const b of roads.filter(near)) {
     fill(c, '#cbbd98', b.x - 8, b.y - 8, b.w + 16, b.h + 16);
     fill(c, '#868b79', b.x - 3, b.y - 3, b.w + 6, b.h + 6);
   }
-  for (const p of pads) {
+  for (const p of pads.filter(near)) {
     fill(c, '#bbab8e', p.x - 3, p.y - 3, p.w + 6, p.h + 6);
     c.fillStyle = concrete;
     c.fillRect(p.x, p.y, p.w, p.h);
   }
   c.fillStyle = asphalt;
-  for (const b of roads) c.fillRect(b.x, b.y, b.w, b.h);
+  for (const b of roads.filter(near)) c.fillRect(b.x, b.y, b.w, b.h);
+  // Weathered boards and a continuous handrail distinguish the pedestrian link.
+  const f = footbridge;
+  if (near(f)) {
+    fill(c, '#554e43', f.x, f.y, f.w, f.h);
+    for (let x = f.x; x < f.x + f.w; x += 7)
+      fill(c, x % 3 ? '#bca181' : '#a98d70', x, f.y, 6, f.h);
+    for (const y of [f.y - 2, f.y + f.h]) {
+      fill(c, '#52625a', f.x, y, f.w, 3);
+      for (let x = f.x; x < f.x + f.w; x += 27)
+        fill(c, '#e1d4aa', x, y - 3, 4, 6);
+    }
+    txt(
+      c,
+      'WIDOW’S WALK  /  FOOT TRAFFIC',
+      f.x + f.w / 2,
+      f.y - 10,
+      10,
+      '#ffebc1',
+    );
+  }
   for (const y of spans) {
     for (let x = westX + 53; x < eastX - 46; x += 34)
       fill(c, '#d5caa4', x, y - 1, 16, 2);
   }
   for (const x of [westX, eastX])
-    for (let y = 258; y < 824; y += 33)
+    for (let y = 258; y < spans[1] + 29; y += 33)
       if (!spans.some((v) => Math.abs(y - v) < 41) && Math.abs(y - 550) > 45)
         fill(c, '#d4c59e', x - 1, y, 2, 15);
-  for (let k = 0; k < 6300; k++) {
-    const p = { x: rand() * WIDTH, y: rand() * HEIGHT };
-    if (roads.some((b) => inBox(p, b, 1)) || pads.some((b) => inBox(p, b, 1)))
-      fill(c, k % 2 ? '#405f651f' : '#f5dfb322', p.x, p.y, 2, 1);
-  }
   for (const [i, b] of bridges.entries()) {
+    if (!near(b)) continue;
+    if (b.h > b.w) {
+      for (const x of [b.x - 4, b.x + b.w]) {
+        fill(c, '#435752', x + 2, b.y, 5, b.h);
+        fill(c, '#dbd1b0', x, b.y, 4, b.h);
+        for (let y = b.y; y < b.y + b.h; y += 23)
+          fill(c, '#978f7d', x - 1, y, 6, 4);
+      }
+      txt(
+        c,
+        i === 2 ? 'TIDE CUT' : 'LATCH CAUSEWAY',
+        b.x + b.w + 55,
+        b.y + 85,
+        10,
+        '#fff1c8',
+      );
+      continue;
+    }
     for (const y of [b.y - 5, b.y + b.h]) {
       fill(c, '#415a58', b.x, y + 3, b.w, 5);
       fill(c, '#d4c7a2', b.x, y, b.w, 4);
@@ -144,7 +188,7 @@ export function paintWorld(c: C, atlas: CanvasImageSource) {
   c.setLineDash([]);
   txt(c, 'DROP', drop.x + drop.w / 2, drop.y + 34, 13, '#fff1c8');
   txt(c, 'OFF', drop.x + drop.w / 2, drop.y + 49, 13, '#fff1c8');
-  for (const b of scenery) {
+  for (const b of scenery.filter(near)) {
     c.fillStyle = '#303a3745';
     if (b.frame === 'palm') {
       const footX = b.x + b.w * 0.88;
@@ -184,6 +228,23 @@ export function paintWorld(c: C, atlas: CanvasImageSource) {
     txt(c, b.top, b.x + b.w / 2, b.y + 17, 14, '#fff3cd');
     txt(c, b.bottom, b.x + b.w / 2, b.y + 33, 14, '#ffca86');
   }
+  for (const [p, title] of [
+    [keyBox, 'SLIP BOX'],
+    [ledger, 'YARD OFFICE'],
+    ...sights.map((p) => [p, p.name.toUpperCase()] as const),
+  ] as const) {
+    const w = String(title).length * 6 + 12;
+    fill(c, '#203f3c', p.x - w / 2, p.y - 14, w, 13);
+    txt(c, String(title), p.x, p.y - 4, 9, '#f6ddaa');
+  }
+  for (const [x, y, word] of [
+    [700, 561, '← PELICAN'],
+    [1196, 558, 'FLATS ←'],
+    [1590, 550, 'QUAY →'],
+    [1505, 1335, 'ICE WORKS →'],
+    [2370, 1201, 'FERRY →'],
+  ] as const)
+    txt(c, word, x, y + 3, 10, '#ecdec1');
   // A painted turn arrow reinforces the South Span approach sign at the junction.
   line(c, '#ede1bb', 3, [
     [eastX - 55, spans[1] + 12],

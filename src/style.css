@@ -303,6 +303,20 @@ kbd {
 .dialog-actions {
   gap: 10px;
 }
+#drive-setting:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font: bold 12px monospace;
+}
+#drive-mode {
+  padding: 5px 8px;
+  color: #fff2cf;
+  background: #203734;
+  border: 1px solid #909b7f;
+}
 .dialog-actions button {
   padding: 10px;
   font-size: 10px;
@@ -447,4 +461,75 @@ button[data-key] {
   max-height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.radio {
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  max-width: 540px;
+  width: 46%;
+  padding: 9px 13px;
+  background: #182c2ded;
+  color: #f4e9cc;
+  border-top: 2px solid #eab476;
+  font:
+    14px/1.35 Georgia,
+    serif;
+}
+.radio b {
+  color: #ffc988;
+  font: bold 10px/1.4 monospace;
+  letter-spacing: 0.09em;
+  margin-right: 5px;
+}
+#modal section {
+  width: min(94%, 610px);
+  padding: 18px 24px;
+}
+#atlas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #8b9c87;
+}
+#modal #field-notes,
+#save-status {
+  font: 11px/1.5 monospace;
+  color: #c5d3ba;
+}
+#save-status {
+  display: block;
+  margin-top: 8px;
+}
+@media (max-width: 700px), (max-height: 520px) {
+  .radio {
+    left: 9px;
+    top: auto;
+    bottom: 68px;
+    transform: none;
+    width: min(72%, 450px);
+    font-size: 11px;
+    padding: 5px 8px;
+  }
+  .dialog-actions {
+    flex-wrap: wrap;
+  }
+  #modal section {
+    padding: 14px;
+  }
+}
+@media (pointer: coarse) {
+  .radio {
+    bottom: 144px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
+  .radio {
+    left: 50%;
+    bottom: 6px;
+    transform: translateX(-50%);
+    width: min(460px, calc(100% - 270px));
+  }
 }

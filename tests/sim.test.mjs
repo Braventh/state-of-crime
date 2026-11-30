@@ -177,6 +177,17 @@ test('the garage waits for the whole coupe footprint to clear before recalling',
   assert.ok(interact(s, () => false));
   assert.equal(s.car.x, dropCenter.x);
 });
+test('recalling the coupe never overlaps the player anywhere in ledger range', () => {
+  for (let a = 0; a < Math.PI * 2; a += Math.PI / 16) {
+    const s = fresh();
+    s.person = {
+      x: ledger.x + 33.9 * Math.cos(a),
+      y: ledger.y + 33.9 * Math.sin(a),
+    };
+    assert.ok(interact(s));
+    assert.ok(dist(s.person, s.car) > 17);
+  }
+});
 test('foot and vehicle cannot drive through the service building or water', () => {
   const s = fresh();
   s.person.x = 326; // Approach the wall through the gap between wheel stops.

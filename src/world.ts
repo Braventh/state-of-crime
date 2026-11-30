@@ -176,7 +176,7 @@ export const pickup = { x: 384, y: 550 };
 export const start = { x: 410, y: 555 };
 export const keyBox = { x: 1072, y: 540 };
 export const ledger = { x: 1399, y: 486 };
-export const drop: Box = { x: 1425, y: 466, w: 40, h: 36 };
+export const drop: Box = { x: 1466, y: 466, w: 40, h: 36 };
 export const dropCenter = { x: drop.x + drop.w / 2, y: drop.y + drop.h / 2 };
 
 const span = (name: string, x: number, end: number, y: number, h = 58) => ({

@@ -383,6 +383,7 @@ function runCrossing(
   const size = 56;
   const approaches: { car: StreetVehicle; room: number }[] = [];
   for (const car of cars) {
+    if (car.hasPermit && car.junction !== indexOfMark) continue;
     const d = distance(mark, car);
     if (d > size + 65) continue;
     const step = car.path.length / car.lane.length,
@@ -439,6 +440,15 @@ export function stepStreet(
     car.junction = undefined;
     car.hasPermit = false;
   }
+  // Carry a permit across ticks so another nearby queue cannot strand
+  // its holder halfway through the junction it is already clearing.
+  street.crossings.forEach((mark, i) => {
+    const holder = mark.queue[0];
+    if (holder && (!view || inStreetView(mark, view, 220))) {
+      holder.hasPermit = true;
+      holder.junction = i;
+    }
+  });
   street.crossings.forEach((mark, i) => {
     if (!view || inStreetView(mark, view, 220))
       runCrossing(mark, i, street.vehicles);

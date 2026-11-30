@@ -48,7 +48,34 @@ const paint = {
     '#c7cdbd',
     '#e0ded0',
   ],
-};
+  pickup: [
+    '#934838',
+    '#9d4b38',
+    '#c57651',
+    '#733c34',
+    '#d77f52',
+    '#e1b98a',
+    '#e6bc86',
+  ],
+  van: [
+    '#698890',
+    '#609096',
+    '#92afb2',
+    '#657780',
+    '#e3e0c8',
+    '#97c9b7',
+    '#f7efd3',
+  ],
+  roadster: [
+    '#853f62',
+    '#92476d',
+    '#ad6289',
+    '#713951',
+    '#dc729a',
+    '#f4cab8',
+    '#dfbac8',
+  ],
+} satisfies Record<TrafficKind | 'coupe', string[]>;
 
 function paintHeading(
   c: CanvasRenderingContext2D,
@@ -58,9 +85,10 @@ function paintHeading(
   const cs = Math.cos(a),
     sn = Math.sin(a);
   const [body, flank, nose, tail, hood, trim, cap] = paint[kind];
+  const length = kind === 'roadster' ? 0.86 : 1;
   const project = ([x, y, z]: Vertex) => [
-    32 + x * cs - y * sn,
-    32 + (x * sn + y * cs) * 0.88 - z * 0.9,
+    32 + x * length * cs - y * sn,
+    32 + (x * length * sn + y * cs) * 0.88 - z * 0.9,
   ];
   function face(col: string, vs: Vertex[], edge = true) {
     c.beginPath();
@@ -78,6 +106,26 @@ function paintHeading(
       c.stroke();
     }
   }
+  function panel(
+    color: string,
+    x1: number,
+    x2: number,
+    y1: number,
+    y2: number,
+    z: number,
+    edge = false,
+  ) {
+    face(
+      color,
+      [
+        [x1, y1, z],
+        [x2, y1, z],
+        [x2, y2, z],
+        [x1, y2, z],
+      ],
+      edge,
+    );
+  }
   const front = sn > 0 ? 1 : -1,
     side = cs >= 0 ? 1 : -1;
   c.save();
@@ -86,7 +134,7 @@ function paintHeading(
   c.rotate(a);
   c.fillStyle = '#292c3266';
   c.beginPath();
-  c.ellipse(0, 0, 23, 9, 0, 0, 2 * Math.PI);
+  c.ellipse(0, 0, 23 * length, 9, 0, 0, 2 * Math.PI);
   c.fill();
   c.restore();
   face(body, [
@@ -129,48 +177,97 @@ function paintHeading(
     ],
     false,
   );
-  const back = kind === 'wagon' ? -20 : -15;
-  const pillar = kind === 'wagon' ? -17 : -9;
-  face('#50757a', [
-    [back, -7, 6],
-    [pillar, -5.7, 12],
-    [1, -5.7, 12],
-    [8, -7, 6],
-    [8, 7, 6],
-    [1, 5.7, 12],
-    [pillar, 5.7, 12],
-    [back, 7, 6],
-  ]);
-  const end = front === 1 ? 8 : back,
-    roof = front === 1 ? 1 : pillar;
-  face(front === 1 ? '#9cb9af' : '#748f91', [
-    [end, -6.8, 6],
-    [roof, -5.7, 12],
-    [roof, 5.7, 12],
-    [end, 6.8, 6],
-  ]);
-  face('#39545b', [
-    [back, 7 * side, 6.4],
-    [pillar, 5.7 * side, 12],
-    [1, 5.7 * side, 12],
-    [8, 7 * side, 6.4],
-  ]);
-  face(
-    '#dac39b',
-    [
-      [-8, 5.7 * side, 12],
-      [-6.8, 5.7 * side, 12],
-      [-6, 7 * side, 6.4],
-      [-7.2, 7 * side, 6.4],
-    ],
-    false,
-  );
-  face(cap, [
-    [pillar, -5.7, 12],
-    [1, -5.7, 12],
-    [1, 5.7, 12],
-    [pillar, 5.7, 12],
-  ]);
+  function cab(
+    back: number,
+    pillar: number,
+    roofFront: number,
+    baseFront: number,
+    h: number,
+  ) {
+    face('#50757a', [
+      [back, -7, 6],
+      [pillar, -5.7, h],
+      [roofFront, -5.7, h],
+      [baseFront, -7, 6],
+      [baseFront, 7, 6],
+      [roofFront, 5.7, h],
+      [pillar, 5.7, h],
+      [back, 7, 6],
+    ]);
+    const end = front === 1 ? baseFront : back,
+      roof = front === 1 ? roofFront : pillar;
+    face(front === 1 ? '#9cb9af' : '#748f91', [
+      [end, -6.8, 6],
+      [roof, -5.7, h],
+      [roof, 5.7, h],
+      [end, 6.8, 6],
+    ]);
+    face('#39545b', [
+      [back, 7 * side, 6.4],
+      [pillar, 5.7 * side, h],
+      [roofFront, 5.7 * side, h],
+      [baseFront, 7 * side, 6.4],
+    ]);
+    if (roofFront - pillar >= 10)
+      face(
+        '#dac39b',
+        [
+          [-8, 5.7 * side, 12],
+          [-6.8, 5.7 * side, 12],
+          [-6, 7 * side, 6.4],
+          [-7.2, 7 * side, 6.4],
+        ],
+        false,
+      );
+    panel(cap, pillar, roofFront, -5.7, 5.7, h, true);
+  }
+  if (kind === 'pickup') {
+    // High single cab, open ribbed bed and a pale tailgate.
+    panel('#573b36', -21, -4, -6.5, 6.5, 6.2, true);
+    for (const y of [-4, 0, 4]) panel('#946950', -19, -5, y, y + 0.85, 6.3);
+    for (const y of [-7.5, 6.2]) panel(trim, -22, -3, y, y + 1.3, 7, true);
+    cab(-4, -2, 6, 13, 13);
+  } else if (kind === 'van') {
+    cab(-20, -18, 6, 15, 14.5);
+    // Enclosed cargo box, sea-green tide stripe, refrigeration grille.
+    const wall = (
+      color: string,
+      a: number,
+      b: number,
+      lo: number,
+      hi: number,
+    ) =>
+      face(
+        color,
+        [
+          [a, 7 * side, lo],
+          [b, 7 * side, lo],
+          [b, 6 * side, hi],
+          [a, 6 * side, hi],
+        ],
+        false,
+      );
+    wall('#d3d7c5', -20, 1, 6, 14.2);
+    wall('#43928c', -19, 1, 7.2, 9);
+    panel('#b8c8bd', -13, -5, -4, 4, 15, true);
+    for (const x of [-12, -10, -8]) panel('#6f8580', x, x + 0.9, -3, 3, 15.1);
+  } else if (kind === 'roadster') {
+    // An open cockpit: twin seats, low windscreen and bonnet stripes.
+    panel('#422f43', -12, 4, -6.1, 6.1, 6.4, true);
+    for (const y of [-5.1, 1]) {
+      panel('#d4ac83', -10, -5, y, y + 4, 7.3, true);
+      panel('#8d6756', -11, -9, y, y + 4, 8.5);
+    }
+    face('#a5d4cf', [
+      [5, -6.8, 6.5],
+      [2, -6.2, 10],
+      [2, 6.2, 10],
+      [5, 6.8, 6.5],
+    ]);
+    for (const y of [-3.6, 1.8]) panel('#f1c3bb', 6.5, 20, y, y + 1.8, 6.2);
+  } else {
+    cab(kind === 'wagon' ? -20 : -15, kind === 'wagon' ? -17 : -9, 1, 8, 12);
+  }
   if (kind === 'wagon') {
     // A longboard strapped to the island wagon's roof rack.
     face('#d68a63', [

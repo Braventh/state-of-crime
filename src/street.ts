@@ -1,4 +1,4 @@
-import type { Point } from './world.ts';
+import { walkable, type Point } from './world.ts';
 import type { CombatPerson } from './combat.ts';
 
 export type StreetRoutes = {
@@ -24,7 +24,15 @@ export type StreetPerson = Walker & {
   trail: Point[];
   busy: boolean;
 };
-export type TrafficKind = 'wagon' | 'taxi' | 'patrol';
+export const trafficKinds = [
+  'patrol',
+  'taxi',
+  'pickup',
+  'wagon',
+  'van',
+  'roadster',
+] as const;
+export type TrafficKind = (typeof trafficKinds)[number];
 type Pose = Point & { facing: number };
 export type StreetVehicle = Walker & {
   kind: TrafficKind;
@@ -158,10 +166,9 @@ export function createStreet(routes: StreetRoutes): Street {
       p.facing = sample(path, (i * path.length) / samples, p);
       return p;
     });
-    const count = Math.max(1, Math.floor(path.length / 290));
+    const count = Math.max(1, Math.floor(path.length / 580));
     for (let n = 0; n < count; n++) {
-      const kind =
-        (row + n) % 5 === 0 ? 'patrol' : (row + n) % 3 === 1 ? 'taxi' : 'wagon';
+      const kind = trafficKinds[(row + n) % trafficKinds.length];
       const car: StreetVehicle = {
         id: `lane-${row}-${n}`,
         kind,
@@ -313,6 +320,57 @@ function walk(
 function turn(angle: number, heading: number, move: number) {
   const diff = Math.atan2(Math.sin(heading - angle), Math.cos(heading - angle));
   return angle + Math.sign(diff) * Math.min(Math.abs(diff), move * 0.14);
+}
+
+// A displaced driver has no sidewalk route to resume when their reaction ends.
+function yieldToLane(
+  p: CombatPerson,
+  street: Street,
+  player: Player,
+  dt: number,
+) {
+  p.speed = 0;
+  for (const car of street.vehicles) {
+    const x = p.x - car.x,
+      y = p.y - car.y;
+    if (Math.abs(x) > 104 || Math.abs(y) > 104) continue;
+    const dx = Math.cos(car.facing),
+      dy = Math.sin(car.facing);
+    const ahead = x * dx + y * dy,
+      side = y * dx - x * dy;
+    if (ahead <= 0 || ahead > 100 || Math.abs(side) > 15) continue;
+    const preferred = side < 0 ? -1 : 1;
+    for (const sign of [preferred, -preferred]) {
+      const room = 17 - sign * side;
+      const at = (d: number) => ({
+        x: p.x - dy * sign * d,
+        y: p.y + dx * sign * d,
+      });
+      const clear = (q: Point) =>
+        walkable(q, 5) &&
+        !trafficOccupies(street, q, 5) &&
+        (player.driving || distance(player.person, q) >= 10) &&
+        !(player.cars ?? [player.car]).some((v) =>
+          vehicleOccupies(v, v.a, q, 5),
+        );
+      // Check the whole short sidestep before choosing a side at bridge rails.
+      if (!clear(at(room))) continue;
+      const d = Math.min(room, 44 * dt);
+      if (!clear(at(d))) continue;
+      let blocked = false;
+      for (let probe = d + 4; probe < room; probe += 4)
+        if (!clear(at(probe))) {
+          blocked = true;
+          break;
+        }
+      if (blocked) continue;
+      Object.assign(p, at(d), {
+        facing: car.facing + (sign * Math.PI) / 2,
+        speed: d / dt,
+      });
+      return;
+    }
+  }
 }
 
 // Use the same three circles as the player's fit check. Reserve the
@@ -594,8 +652,8 @@ export function stepStreet(
     const near = !view || inStreetView(person, view, 180);
     if (!('path' in person)) {
       if (!isBusy(person.id)) {
-        person.speed = 0;
         if (!near) street.people.splice(n, 1);
+        else yieldToLane(person, street, player, dt);
       }
       continue;
     }

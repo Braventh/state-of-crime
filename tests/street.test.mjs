@@ -4,9 +4,11 @@ import {
   createStreet,
   inStreetView,
   stepStreet,
+  trafficKinds,
   trafficOccupies,
 } from '../src/street.ts';
-import { TrafficView } from '../src/trafficView.ts';
+import { streetRoutes } from '../src/world.ts';
+import { trafficTexture, TrafficView } from '../src/trafficView.ts';
 
 const pts = (...pairs) => pairs.map(([x, y]) => ({ x, y }));
 const player = {
@@ -28,7 +30,7 @@ test('residents, foot patrols and marked cars spawn deterministically on authore
   assert.deepEqual(s, createStreet(routes));
   assert.deepEqual(
     new Set(s.vehicles.map((v) => v.kind)),
-    new Set(['patrol', 'taxi', 'wagon']),
+    new Set(['patrol', 'taxi']),
   );
   const ids = s.people.map((p) => p.id);
   assert.equal(new Set(ids).size, ids.length);
@@ -50,6 +52,47 @@ test('residents, foot patrols and marked cars spawn deterministically on authore
     s.people.map((p) => p.id),
     ids,
   );
+});
+
+test('the island circuit leaves traffic gaps and mixes every fleet silhouette', () => {
+  const { vehicles } = createStreet(streetRoutes);
+  assert.equal(vehicles.length, 17);
+  assert.deepEqual(
+    new Set(vehicles.map((car) => car.kind)),
+    new Set(trafficKinds),
+  );
+  for (const [i, car] of vehicles.entries()) {
+    const next = vehicles[(i + 1) % vehicles.length];
+    assert.notEqual(car.kind, next.kind);
+    assert.ok(
+      (next.along - car.along + car.path.length) % car.path.length >= 580,
+    );
+  }
+});
+
+test('all driving models have unique textures with the full set of headings', () => {
+  const registered = new Map();
+  const ctx = new Proxy({}, { get: () => () => {} });
+  const scene = {
+    textures: {
+      exists: (key) => registered.has(key),
+      createCanvas(key) {
+        const frames = [];
+        registered.set(key, frames);
+        return {
+          context: ctx,
+          refresh() {},
+          add(frame) {
+            frames.push(frame);
+          },
+        };
+      },
+    },
+  };
+  new TrafficView(scene);
+  for (const kind of trafficKinds)
+    assert.equal(new Set(registered.get(trafficTexture(kind))).size, 48);
+  assert.equal(registered.size, trafficKinds.length);
 });
 
 test('pedestrians pause, turn around, and keep walking the same sidewalk', () => {

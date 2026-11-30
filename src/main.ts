@@ -40,6 +40,7 @@ import {
 } from './characters.ts';
 import { createWaterOverlay } from './water.ts';
 import { loadNotes, storeNotes } from './exploration.ts';
+import { loadInventory, storeInventory } from './inventory.ts';
 import { paintChart } from './chart.ts';
 import {
   fresh,
@@ -89,6 +90,7 @@ const hud = {
   range: el('range'),
   speaker: el('speaker'),
   line: el('radio-line'),
+  wallet: el('wallet'),
 };
 function setText(node: HTMLElement, value: string) {
   if (node.textContent !== value) node.textContent = value;
@@ -132,6 +134,7 @@ class Isles extends Phaser.Scene {
   combat = freshCombat();
   crashes = new Crashes();
   residents = new Map<string, CharacterView>();
+  liveIds = new Set<string>();
   traffic!: TrafficView;
   wreckView!: WreckView;
   effects!: Phaser.GameObjects.Graphics;
@@ -188,6 +191,7 @@ class Isles extends Phaser.Scene {
       }
     try {
       this.state = fresh(loadNotes(localStorage));
+      this.combat = freshCombat(loadInventory(localStorage));
     } catch {
       /* Free roam works without storage. */
     }
@@ -263,8 +267,14 @@ class Isles extends Phaser.Scene {
       if (e.code === 'KeyF' && !e.repeat) this.queued = 'vehicle';
       if (!this.state.driving && !e.repeat) {
         if (e.code === 'KeyG') this.attack = {};
-        if (/^Digit[123]$/.test(e.code))
-          this.combat.weapon = gear[Number(e.code.slice(-1)) - 1]!;
+        if (/^Digit[123]$/.test(e.code)) {
+          const selected = gear[Number(e.code.slice(-1)) - 1];
+          if (selected !== 'pistol' || this.combat.inventory.hasPistol)
+            this.combat.weapon = selected;
+          else
+            this.state.note =
+              'Pistol slot empty. Walk over a dropped police sidearm to equip it.';
+        }
       }
       if (
         this.state.driving &&
@@ -355,7 +365,10 @@ class Isles extends Phaser.Scene {
         else if (key === 'KeyF') this.queued = 'vehicle';
         else if (key === 'Gear')
           this.combat.weapon =
-            gear[(gear.indexOf(this.combat.weapon) + 1) % gear.length]!;
+            gear[
+              (gear.indexOf(this.combat.weapon) + 1) %
+                (this.combat.inventory.hasPistol ? 3 : 2)
+            ]!;
         else if (key === 'KeyG') this.attack = {};
         this.wake();
       };
@@ -386,7 +399,7 @@ class Isles extends Phaser.Scene {
   }
   restart() {
     this.state = fresh(this.state.stamps);
-    this.combat = freshCombat();
+    this.combat = freshCombat(this.combat.inventory);
     this.crashes = new Crashes();
     this.street = createStreet(streetRoutes);
     for (const sprite of this.cars) sprite.destroy();
@@ -471,7 +484,7 @@ class Isles extends Phaser.Scene {
       tip +
       ' Stop and press F to get out, even with blocked doors. Crashes damage both vehicles; at zero body condition a vehicle catches fire. You have ' +
       escapeSeconds +
-      ' seconds to escape. Press F or tap Vehicle even while moving; staying inside ends the run. Moving cars can knock people down. On foot: Shift to run, 1 fists, 2 club, 3 pistol. G attacks ahead; click or tap to aim and attack. Use Gear on touchscreens. Press E at marked places for field notes or the garage.';
+      ' seconds to escape. Press F or tap Vehicle even while moving; staying inside ends the run. Moving cars can knock people down. On foot: Shift to run, 1 fists, 2 club, 3 pistol once collected (Gear on touchscreens). G attacks ahead; click or tap to aim and attack. Walk over cash from fallen residents or sidearms from officers. The first sidearm equips automatically; each carries eight rounds. Press E at marked places for field notes or the garage.';
   }
   dialog() {
     if (this.combat.gameOver) return;
@@ -533,6 +546,8 @@ class Isles extends Phaser.Scene {
             )
           : undefined,
     };
+    const pockets = this.combat.inventory;
+    const { cash, rounds } = pockets;
     this.remainder += Math.min(ms / 1000, 0.15);
     while (this.remainder >= fixed) {
       const attempted = playerCanAct(this.combat)
@@ -556,6 +571,13 @@ class Isles extends Phaser.Scene {
       stepStreet(this.street, fixed, s, this.busy, this.cameras.main.worldView);
       this.tipRemaining = Math.max(0, this.tipRemaining - fixed);
       this.remainder -= fixed;
+    }
+    if (pockets.cash !== cash || pockets.rounds !== rounds) {
+      try {
+        storeInventory(localStorage, pockets);
+      } catch {
+        /* Keep pockets for this session. */
+      }
     }
     const p = s.driving ? s.car : s.person,
       cam = this.cameras.main;
@@ -649,7 +671,9 @@ class Isles extends Phaser.Scene {
       if (!wrecked(car) && inStreetView(car, viewport)) foreground.push(car);
     for (const w of this.street.wrecks)
       if (inStreetView(w, viewport)) foreground.push(w);
+    this.liveIds.clear();
     for (const p of this.street.people) {
+      this.liveIds.add(p.id);
       let view = this.residents.get(p.id);
       if (!inStreetView(p, viewport)) {
         if (view?.sprite.visible) view.hide();
@@ -663,9 +687,37 @@ class Isles extends Phaser.Scene {
       view.draw(p.x, p.y, pose?.facing ?? p.facing, pose, p.speed > 50);
       foreground.push(p);
     }
+    for (const [id, view] of this.residents) {
+      if (this.liveIds.has(id)) continue;
+      view.destroy();
+      this.residents.delete(id);
+    }
     for (const v of this.street.vehicles)
       if (inStreetView(v, viewport)) foreground.push(v);
     this.effects.clear();
+    for (const item of this.combat.drops) {
+      if (!inStreetView(item, viewport)) continue;
+      const { x, y } = item;
+      const cash = item.kind === 'cash';
+      const ink = cash ? 0x9fe3ad : 0xffc67c;
+      this.effects
+        .fillStyle(0x1a302d, 0.9)
+        .fillEllipse(x, y - 3, 22, 14)
+        .lineStyle(1, ink)
+        .strokeEllipse(x, y - 3, 22, 14);
+      if (cash) {
+        this.effects
+          .fillStyle(ink)
+          .fillRect(x - 6, y - 6, 12, 6)
+          .fillStyle(0x39846d)
+          .fillRect(x - 1, y - 6, 3, 6);
+      } else {
+        this.effects
+          .fillStyle(ink)
+          .fillRect(x - 6, y - 7, 12, 3)
+          .fillRect(x - 5, y - 4, 4, 5);
+      }
+    }
     for (const c of [...s.cars, ...this.street.vehicles]) {
       if (!c.damage || wrecked(c) || !inStreetView(c, viewport)) continue;
       const a = 'facing' in c ? c.facing : c.a;
@@ -771,6 +823,11 @@ class Isles extends Phaser.Scene {
         'No tolls today. Just salt on the radio and a full tank at Pelican.',
     );
     setText(hud.place, placeName(p));
+    const { cash, hasPistol, rounds } = this.combat.inventory;
+    setText(
+      hud.wallet,
+      '$' + cash + (hasPistol ? '  /  ' + rounds + ' RDS' : ''),
+    );
     setText(
       hud.mode,
       s.driving

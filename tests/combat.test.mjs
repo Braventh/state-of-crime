@@ -17,8 +17,12 @@ const resident = (id, x, y = 0, temperament = 'flee', role = 'civilian') => ({
   role,
   temperament,
 });
-function street(people, map = openStreet) {
-  const c = freshCombat(),
+function street(
+  people,
+  map = openStreet,
+  inventory = { cash: 0, hasPistol: true, rounds: 8 },
+) {
+  const c = freshCombat(inventory),
     s = { person: { x: 0, y: 0 }, driving: false, facing: 0 };
   const tick = (n = 1, input = { attack: false }) => {
     for (let i = 0; i < n; i++) stepCombat(c, s, people, input, 1 / 60, map);
@@ -158,20 +162,100 @@ test('NPCs telegraph a counter that the player can dodge', () => {
   assert.equal(c.player.hp, 100);
 });
 
-test('knockdown prevents more hits or movement, then releases the resident for the street sim', () => {
+test('a defeated civilian falls quickly, stays down, then leaves collectible cash instead of resuming patrol', () => {
   const npc = resident('fighter', 20, 0, 'fight');
-  const { c, tick, attack } = street([npc]);
+  const people = [npc];
+  const { c, s, tick, attack } = street(people);
   for (let n = 0; n < 3; n++) {
     attack('pistol', npc);
     tick(28);
   }
   assert.equal(combatPose(c, npc.id).action, 'down');
+  assert.equal(combatPose(c, npc.id).phase, 1, 'holds the final fall frame');
   const resting = { ...npc };
   tick(35, { attack: true });
   assert.deepEqual(resting, npc);
   assert.equal(c.residents.get(npc.id).hp, 0);
   tick(240);
   assert.equal(isEngaged(c, npc.id), false);
+  assert.equal(people.length, 0);
+  assert.equal(c.drops.length, 1);
+  assert.equal(c.drops[0].kind, 'cash');
+  assert.equal(c.inventory.cash, 0, 'no reward at a distance');
+  s.person.x = npc.x;
+  tick(30);
+  assert.equal(c.inventory.cash, 20);
+  assert.equal(c.drops.length, 0);
+});
+
+test('first police sidearm unlocks firing; cooldowns and empty or locked inventory never fire extra shots', () => {
+  const officer = resident('patrol', 14, 0, 'fight', 'officer');
+  const people = [officer];
+  const { c, s, tick, attack } = street(people, openStreet, {
+    cash: 0,
+    hasPistol: false,
+    rounds: 0,
+  });
+  attack('pistol', officer);
+  assert.equal(combatPose(c), undefined);
+  assert.equal(c.effects.length, 0);
+  for (let i = 0; i < 3; i++) {
+    attack('club', officer);
+    tick(38);
+  }
+  s.person.y = 60;
+  tick(110);
+  assert.equal(people.length, 0);
+  assert.equal(c.drops[0].kind, 'pistol');
+  assert.equal(c.inventory.hasPistol, false);
+  s.person.y = 0;
+  tick();
+  assert.deepEqual(c.inventory, { cash: 0, hasPistol: true, rounds: 8 });
+  assert.equal(c.weapon, 'pistol');
+  const bystander = resident('downrange', 150);
+  people.push(bystander);
+  tick(3, { attack: true, aim: bystander });
+  assert.equal(c.inventory.rounds, 7, 'one round per actual shot');
+  assert.equal(bystander.hp, 52);
+  tick(300, { attack: true });
+  assert.equal(c.inventory.rounds, 0);
+  assert.equal(combatPose(c), undefined);
+  assert.ok(!c.effects.length);
+});
+
+test('pockets stay unchanged in a vehicle, while down, across cover, and after Game Over', () => {
+  const map = { ...openStreet, cover: [{ x: 5, y: -20, w: 1, h: 40 }] };
+  const { c, s, tick } = street([], map);
+  c.drops.push(
+    { x: 12, y: 0, kind: 'cash', readyAt: 0 },
+    { x: 12, y: 1, kind: 'pistol', readyAt: 0 },
+  );
+  tick(30);
+  assert.equal(c.drops.length, 2);
+  s.person.x = 12;
+  s.driving = true;
+  tick(30);
+  s.driving = false;
+  c.player.motion = {
+    action: 'down',
+    start: c.time,
+    end: c.time + 1,
+    facing: 0,
+  };
+  tick(30);
+  c.gameOver = true;
+  tick(120, { attack: true });
+  assert.equal(c.drops.length, 2);
+  c.gameOver = false;
+  tick();
+  assert.equal(c.drops.length, 0);
+  assert.equal(c.inventory.cash, 20);
+  assert.equal(c.inventory.rounds, 16);
+  assert.equal(
+    c.weapon,
+    'fists',
+    'extra sidearm supplies ammo without swapping gear',
+  );
 });
 
 test('player can lose an encounter and get back up; nearby fighters break off', () => {

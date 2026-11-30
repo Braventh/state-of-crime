@@ -212,6 +212,27 @@ test('a junction permit goes to the front car even if the rear car queued first'
   assert.ok(back.x > 350 && front.x > 390, 'both cars must clear the crossing');
 });
 
+test('permit holders on separate lanes can clear neighboring junctions', () => {
+  const s = createStreet({
+    walks: [],
+    lanes: [
+      pts([-200, 0], [300, 0], [300, -200], [-200, -200]),
+      pts([300, 26], [-200, 26], [-200, 226], [300, 226]),
+    ],
+  });
+  const east = s.vehicles[0],
+    west = s.vehicles.find((v) => v.path !== east.path);
+  s.vehicles = [east, west];
+  Object.assign(east, { along: 200, x: 0, y: 0, facing: 0 });
+  Object.assign(west, { along: 200, x: 100, y: 26, facing: Math.PI });
+  s.crossings = [
+    { x: 0, y: 13, queue: [east] },
+    { x: 100, y: 13, queue: [west] },
+  ];
+  tick(s, 300);
+  assert.ok(east.x > 110 && west.x < -10);
+});
+
 test('distant traffic keeps circulating towards the camera without creating sprites', () => {
   const s = createStreet(routes),
     car = s.vehicles[0],

@@ -22,9 +22,9 @@ class Outfit(NamedTuple):
     hair: str
 
 
-# Romy's petrol mechanic jacket, a net mender, a visitor, a bike courier, a deputy.
+# Romy's aloha shirt, a net mender, a visitor, a bike courier, a deputy.
 OUTFITS = {
-    "player": Outfit("#387681", "#254d5c", "#ffc974", "#35475b", "#637184", "#b77656", "#ecc09a", "#463b3e"),
+    "player": Outfit("#198e9a", "#225e71", "#ffe37c", "#d3b17a", "#f6d8a0", "#b77656", "#ecc09a", "#543334"),
     "dockhand": Outfit("#bc7754", "#935c42", "#f4b979", "#384e53", "#617679", "#985d48", "#d59166", "#403539"),
     "tourist": Outfit("#d75d66", "#9e4655", "#ffdf9a", "#748576", "#aab99c", "#cf9168", "#ffd5a3", "#764c41"),
     "courier": Outfit("#6aae9d", "#397978", "#d9f5cd", "#544461", "#867495", "#ae6b50", "#e7a77b", "#463045"),
@@ -113,12 +113,16 @@ def figure(look, heading, clip, key):
         knee = pt(swing*0.55 + lift*0.65, s*2.3, 5 + lift + rise/2)
         heel = pt(swing, s*2.7, 1.5 + lift)
         toe = pt(swing+2.5, s*2.7, 0.8 + lift)
-        shorts = look == "tourist"
+        shorts = look in ("player", "tourist")
         stroke(hip, knee, 5, INK)
         stroke(knee, heel, 4, INK)
         stroke(hip, knee, 3, p.jeans)
         stroke(knee, heel, 2, p.skin if shorts else p.jeans)
         d.point(knee, fill=p.knee)
+        if look == "player":
+            cuff = ((hip[0] + 2*knee[0])//3, (hip[1] + 2*knee[1])//3)
+            stroke(hip, cuff, 4, p.jeans)
+            d.line((cuff[0]-1, cuff[1], cuff[0]+1, cuff[1]), fill=p.knee)
         stroke(heel, toe, 4, BOOT)
         d.line((toe, (toe[0], toe[1]+1)), fill=SOLE)
 
@@ -138,6 +142,12 @@ def figure(look, heading, clip, key):
         stroke(shoulder, elbow, 5, INK)
         stroke(elbow, palm, 4, INK)
         stroke(shoulder, elbow, 3, p.coat)
+        if look == "player":
+            sx, sy = shoulder
+            # A second blossom stays visible on the sleeve in profile.
+            d.line((sx-1, sy, sx+1, sy), fill="#ff6586")
+            d.line((sx, sy-1, sx, sy+1), fill="#ff6586")
+            d.point((sx, sy), fill=p.trim)
         stroke(elbow, palm, 2, p.skin)
         blob(palm, 1, 1, p.light)
         if s != 1:
@@ -184,12 +194,20 @@ def figure(look, heading, clip, key):
                 blob((sx+side,sy+2),1,1,p.trim)
             else:
                 d.line((sx-2,sy+2,sx+2,sy+2), fill="#bcc8be")
-        elif front:
-            d.line((sx+side,sy+1,hx+side,hy-1), fill="#ebcf99", width=2)
-            d.point((sx-side*2,sy+3), fill=p.trim)
-        else:
-            d.line((sx-2,sy+2,sx+2,sy+2),fill=p.trim)
-            d.point((sx,sy+3),fill=p.trim)
+        elif look == "player":
+            # Place the print in shirt coordinates so it folds with the torso.
+            def print_at(u, v):
+                return round(sx + (hx-sx)*v + u*side), round(sy + (hy-sy)*v)
+            if front:
+                d.line((print_at(-2, 0), print_at(0, .28)), fill=p.trim)
+                d.point(print_at(1, .12), fill=p.trim)
+            # Coral hibiscus with a yellow centre and a pair of green leaves.
+            for u, v in [(-2, .35), (-3, .48), (-1, .48), (-2, .61)]:
+                d.point(print_at(u, v), fill="#ff6586")
+            d.point(print_at(-2, .48), fill=p.trim)
+            d.line((print_at(0, .69), print_at(2, .47)), fill="#91e277")
+            d.point(print_at(1, .47), fill="#91e277")
+            d.line((print_at(1, .88), print_at(2, .77)), fill="#ffae55")
 
     def head():
         x,y = pt(lean+0.4, 0, 22+rise)
@@ -214,18 +232,24 @@ def figure(look, heading, clip, key):
             d.rectangle((x-4,y-4,x+3,y-2),fill="#f4cc7c")
             d.line((x-4,y-2,x+3,y-2),fill="#a35a47")
             stroke((x-6,y-1),(x+5,y-1),2,"#e4b666")
-        elif look in ("player","officer"):
-            cap,light = ("#28565c","#6d9f98") if look == "player" else ("#25344b","#63728d")
-            if look == "officer":
-                d.polygon([(x-4,y-2),(x-5,y-4),(x-2,y-6),(x+2,y-6),
-                           (x+5,y-4),(x+3,y-2)],fill=cap)
-            else:
-                blob((x,y-3),4,2,cap)
+        elif look == "player":
+            part = offset or 1
+            blob((x-part, y-2), 3, 3, p.hair)
+            d.line((x-part*3, y-2, x-part*3, y+1), fill=p.hair, width=2)
+            d.line((x-part, y-4, x+part*2, y-3), fill="#9d6049", width=2)
+            d.point((x+part*2, y-2), fill=p.hair)
+            d.point((x-part*2, y-3), fill="#77454a")
+            if front and not offset:
+                d.point((x+1, y+1), fill=INK)
+        elif look == "officer":
+            cap,light = "#25344b","#63728d"
+            d.polygon([(x-4,y-2),(x-5,y-4),(x-2,y-6),(x+2,y-6),
+                       (x+5,y-4),(x+3,y-2)],fill=cap)
             d.line((x-2,y-4,x+1,y-4),fill=light)
             d.line((x-3,y-1,x+3,y-1),fill=INK)
             if front or abs(sn) < 0.4:
                 d.line((x+offset*2,y-1,x+offset*5,y),fill=cap,width=2)
-            if look == "officer" and front:
+            if front:
                 d.point((x+offset*2,y-3),fill=p.trim)
         elif look == "dockhand":
             blob((x,y-3),4,3,"#b9593d")

@@ -21,6 +21,8 @@ import {
   inStreetView,
   trafficOccupies,
   wrecked,
+  burning,
+  escapeSeconds,
 } from './street.ts';
 import { TrafficView } from './trafficView.ts';
 import {
@@ -51,7 +53,7 @@ import {
   type DriveMode,
 } from './sim.ts';
 import { Crashes } from './crashes.ts';
-import { drawSmoke, WreckView } from './vehicleEffects.ts';
+import { drawFire, drawSmoke, WreckView } from './vehicleEffects.ts';
 import { toggleVehicle, vehiclePrompt } from './vehicles.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
@@ -243,6 +245,7 @@ class Isles extends Phaser.Scene {
     this.scale.on('resize', resize);
     window.addEventListener('resize', () => this.wake());
     window.addEventListener('keydown', (e) => {
+      if (this.combat.gameOver) return;
       if (e.code === 'Escape' && !e.repeat) {
         e.preventDefault();
         if (this.open) this.close();
@@ -299,7 +302,13 @@ class Isles extends Phaser.Scene {
     canvas.addEventListener('pointermove', trackMouse);
     canvas.addEventListener('pointerdown', (e) => {
       trackMouse(e);
-      if (e.button !== 0 || this.open || this.state.driving) return;
+      if (
+        e.button !== 0 ||
+        this.open ||
+        this.combat.gameOver ||
+        this.state.driving
+      )
+        return;
       const p = this.cameras.main.getWorldPoint(
         this.scale.transformX(e.pageX),
         this.scale.transformY(e.pageY),
@@ -334,26 +343,14 @@ class Isles extends Phaser.Scene {
       }
     };
     el('resume').onclick = () => this.close();
-    el('restart').onclick = () => {
-      this.state = fresh(this.state.stamps);
-      this.combat = freshCombat();
-      this.crashes = new Crashes();
-      this.street = createStreet(streetRoutes);
-      for (const sprite of this.cars) sprite.destroy();
-      this.cars.length = 0;
-      for (const view of this.residents.values()) view.destroy();
-      this.residents.clear();
-      this.tipRemaining = 0;
-      this.remainder = 0;
-      this.close();
-      this.center();
-      this.draw();
-    };
+    el('retry').onclick = () => this.restart();
+    el('restart').onclick = () => this.restart();
     for (const btn of document.querySelectorAll<HTMLButtonElement>(
       '[data-key]',
     )) {
       const key = btn.dataset.key!;
       const activate = () => {
+        if (this.combat.gameOver) return;
         if (key === 'KeyE') this.queued = 'use';
         else if (key === 'KeyF') this.queued = 'vehicle';
         else if (key === 'Gear')
@@ -371,7 +368,7 @@ class Isles extends Phaser.Scene {
           activate();
       };
       btn.onpointerdown = (e) => {
-        if (this.open) return;
+        if (this.open || this.combat.gameOver) return;
         e.preventDefault();
         btn.setPointerCapture(e.pointerId);
         this.cursor = undefined;
@@ -386,6 +383,39 @@ class Isles extends Phaser.Scene {
           };
     }
     this.draw();
+  }
+  restart() {
+    this.state = fresh(this.state.stamps);
+    this.combat = freshCombat();
+    this.crashes = new Crashes();
+    this.street = createStreet(streetRoutes);
+    for (const sprite of this.cars) sprite.destroy();
+    this.cars.length = 0;
+    for (const view of this.residents.values()) view.destroy();
+    this.residents.clear();
+    this.tipRemaining = 0;
+    this.remainder = 0;
+    this.hasDriven = false;
+    this.attack = undefined;
+    this.cursor = undefined;
+    el('game-over').hidden = true;
+    el('touch').inert = false;
+    el<HTMLButtonElement>('help').disabled = false;
+    this.close();
+    this.center();
+    this.draw();
+  }
+  showGameOver() {
+    keys.clear();
+    this.queued = undefined;
+    this.attack = undefined;
+    this.cursor = undefined;
+    this.tipRemaining = 0;
+    el('game-over').hidden = false;
+    el('touch').inert = true;
+    el<HTMLButtonElement>('help').disabled = true;
+    // A held brake key must not activate retry on keyup.
+    el('game-over').focus({ preventScroll: true });
   }
   center() {
     const s = this.state;
@@ -439,9 +469,12 @@ class Isles extends Phaser.Scene {
     el('dialog-body').textContent =
       'Walk with WASD or arrows. Press F beside any vehicle to get in. Taking an occupied vehicle pulls its driver out; they may fight, chase or flee. ' +
       tip +
-      ' Stop and press F to get out, even with blocked doors. Crashes damage both vehicles; at zero body condition a vehicle explodes. Moving cars can knock people down. On foot: Shift to run, 1 fists, 2 club, 3 pistol. G attacks ahead; click or tap to aim and attack. Use Gear on touchscreens. Press E at marked places for field notes or the garage.';
+      ' Stop and press F to get out, even with blocked doors. Crashes damage both vehicles; at zero body condition a vehicle catches fire. You have ' +
+      escapeSeconds +
+      ' seconds to escape. Press F or tap Vehicle even while moving; staying inside ends the run. Moving cars can knock people down. On foot: Shift to run, 1 fists, 2 club, 3 pistol. G attacks ahead; click or tap to aim and attack. Use Gear on touchscreens. Press E at marked places for field notes or the garage.';
   }
   dialog() {
+    if (this.combat.gameOver) return;
     this.open = true;
     this.cursor = undefined;
     this.attack = undefined;
@@ -464,7 +497,7 @@ class Isles extends Phaser.Scene {
   update(_time: number, ms: number) {
     if (this.open || document.hidden) return;
     const s = this.state;
-    if (this.queued) {
+    if (!this.combat.gameOver && this.queued) {
       const action = this.queued;
       this.queued = undefined;
       const wasDriving = s.driving;
@@ -517,7 +550,9 @@ class Isles extends Phaser.Scene {
         this.combatGround,
       );
       this.attack = undefined;
+      const alreadyOver = this.combat.gameOver;
       this.crashes.step(s, this, attempted, this.cameras.main.worldView);
+      if (!alreadyOver && this.combat.gameOver) this.showGameOver();
       stepStreet(this.street, fixed, s, this.busy, this.cameras.main.worldView);
       this.tipRemaining = Math.max(0, this.tipRemaining - fixed);
       this.remainder -= fixed;
@@ -546,15 +581,17 @@ class Isles extends Phaser.Scene {
       i.y ||
       s.car.v ||
       held('KeyG') ||
-      !playerCanAct(this.combat) ||
+      (!this.combat.gameOver && !playerCanAct(this.combat)) ||
       this.combat.effects.length ||
-      this.combat.residents.size
+      (!this.combat.gameOver && this.combat.residents.size) ||
+      s.cars.some(burning) ||
+      this.street.vehicles.some(burning)
         ? 0
         : this.idleMs + ms;
     if (this.idleMs > 1000) {
       this.sleep();
       if (
-        (!reducedMotion.matches ||
+        ((!reducedMotion.matches && !this.combat.gameOver) ||
           this.tipRemaining > 0 ||
           this.street.wrecks.length > 0) &&
         this.idleMs < 60_000
@@ -595,7 +632,7 @@ class Isles extends Phaser.Scene {
         .setDepth(car.y);
     }
     const playerPose = combatPose(this.combat);
-    if (s.driving) this.person.hide();
+    if (s.driving || this.combat.gameOver) this.person.hide();
     else
       this.person.draw(
         s.person.x,
@@ -641,6 +678,10 @@ class Isles extends Phaser.Scene {
       const time = reducedMotion.matches
         ? 0.4
         : Math.floor(this.combat.time * 12) / 12;
+      if (burning(c)) {
+        drawFire(this.effects, c, a, time);
+        continue;
+      }
       const drift = Math.max(
         -16,
         Math.min(16, ('speed' in c ? c.speed : c.v) * 0.13),
@@ -713,9 +754,15 @@ class Isles extends Phaser.Scene {
     }
     setText(
       hud.objective,
-      playerCanAct(this.combat)
-        ? objective(s, this.occupied)
-        : 'Knocked down. Catch your breath to get back up.',
+      this.combat.gameOver
+        ? 'Romy was still inside when the vehicle exploded.'
+        : s.driving && s.car.explodesAt !== undefined
+          ? 'Vehicle on fire! ' +
+            Math.max(1, Math.ceil(s.car.explodesAt - this.combat.time)) +
+            's — press F or tap Vehicle to bail out.'
+          : playerCanAct(this.combat)
+            ? objective(s, this.occupied)
+            : 'Knocked down. Catch your breath to get back up.',
     );
     setText(hud.speaker, s.note ? 'ISLAND NOTE' : 'TIDEWIRE FM');
     setText(

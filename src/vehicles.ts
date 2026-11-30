@@ -8,6 +8,7 @@ import {
   type IslandCar,
 } from './sim.ts';
 import {
+  burning,
   removeTraffic,
   trafficOccupies,
   wrecked,
@@ -16,13 +17,13 @@ import {
   type StreetVehicle,
 } from './street.ts';
 import { displaceDriver, type Combat } from './combat.ts';
-import { HEIGHT, WIDTH, placeName, walkable, type Point } from './world.ts';
+import { placeName, walkable, type Point } from './world.ts';
 
 function nearest(s: State, street?: Street) {
   let best: IslandCar | StreetVehicle | undefined;
   let range = 43;
   function consider(car: IslandCar | StreetVehicle) {
-    if (wrecked(car)) return;
+    if (burning(car) || wrecked(car)) return;
     const d = dist(s.person, car);
     if (d >= range || !clearDoorPath(s.person, car, d)) return;
     best = car;
@@ -34,7 +35,12 @@ function nearest(s: State, street?: Street) {
 }
 
 export function vehiclePrompt(s: State, street?: Street) {
-  if (s.driving) return Math.abs(s.car.v) <= 19 ? 'Exit vehicle' : '';
+  if (s.driving)
+    return burning(s.car)
+      ? 'Bail out'
+      : Math.abs(s.car.v) <= 19
+        ? 'Exit vehicle'
+        : '';
   const car = nearest(s, street);
   return car ? ('path' in car ? 'Take ' : 'Enter ') + carName(car.kind) : '';
 }
@@ -62,21 +68,6 @@ function recoverExit(s: State, blocked: (p: Point, radius: number) => boolean) {
   if (nearby) return nearby;
   // While driving, person still holds the last actual boarding position.
   if (safe(s.person)) return { ...s.person };
-  if (wrecked(s.car)) {
-    // No vehicle remains to wait in. Extend the search only for this forced exit.
-    const limit = Math.hypot(WIDTH, HEIGHT);
-    for (let r = 144; r < limit; r += 16) {
-      const n = Math.ceil((2 * Math.PI * r) / 16);
-      for (let i = 0; i < n; i++) {
-        const a = (2 * Math.PI * i) / n;
-        const p = {
-          x: s.car.x + r * Math.cos(a),
-          y: s.car.y + r * Math.sin(a),
-        };
-        if (safe(p)) return p;
-      }
-    }
-  }
 }
 
 export function toggleVehicle(
@@ -107,7 +98,7 @@ export function toggleVehicle(
       return { ...s.person };
   };
   if (s.driving) {
-    if (Math.abs(s.car.v) > 19) return false;
+    if (Math.abs(s.car.v) > 19 && !burning(s.car)) return false;
     const p = landing(s.car);
     if (!p) {
       s.note = 'No safe footing yet. Try F again when the traffic clears.';

@@ -540,3 +540,27 @@ button[data-key] {
     width: min(460px, calc(100% - 270px));
   }
 }
+
+#game-over:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: end center;
+  padding: 1rem;
+  background: #24171559;
+}
+#game-over section {
+  width: min(100%, 420px);
+  padding: 16px 22px;
+  background: #2c2624f2;
+  border-top: 3px solid #ed956a;
+  color: #fff0d1;
+}
+#game-over h2 {
+  font: italic 900 36px/1 Arial;
+  margin: 8px 0;
+}
+#game-over p {
+  margin: 8px 0 12px;
+}

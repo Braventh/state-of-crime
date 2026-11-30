@@ -2,6 +2,7 @@ import { knockDown, type Combat } from './combat.ts';
 import { carName, type Car, type IslandCar, type State } from './sim.ts';
 import {
   burnSeconds,
+  escapeSeconds,
   inStreetView,
   removeTraffic,
   vehicleOccupies,
@@ -10,7 +11,6 @@ import {
   type StreetVehicle,
   type Viewport,
 } from './street.ts';
-import { toggleVehicle } from './vehicles.ts';
 import type { Point } from './world.ts';
 
 type Vehicle = IslandCar | StreetVehicle;
@@ -38,8 +38,36 @@ export class Crashes {
     return !this.contacts.has(key);
   }
 
+  private explodeIfDue(c: Vehicle, s: State, { combat, street }: World) {
+    if (c.explodesAt === undefined || combat.time < c.explodesAt) return;
+    delete c.explodesAt;
+    const point = { x: c.x, y: c.y };
+    street.wrecks.push({
+      ...point,
+      kind: c.kind,
+      a: 'path' in c ? c.facing : c.a,
+      life: burnSeconds,
+    });
+    combat.effects.push({ kind: 'blast', from: point, to: point, life: 0.7 });
+    if ('path' in c) removeTraffic(street, c);
+    else c.v = 0;
+    if (s.driving && s.car === c) {
+      s.driving = false;
+      s.person = point;
+      s.backOut = undefined;
+      combat.player.hp = 0;
+      combat.gameOver = true;
+    }
+    s.note = carName(c.kind) + ' exploded.';
+  }
+
   step(s: State, world: World, attempted?: Car, view?: Viewport) {
     const { street, combat } = world;
+    // Timers belong to the vehicles, not the driver or the current viewport.
+    for (const c of s.cars) this.explodeIfDue(c, s, world);
+    for (let i = street.vehicles.length - 1; i >= 0; i--)
+      this.explodeIfDue(street.vehicles[i], s, world);
+    if (combat.gameOver) return;
     const bodies: Body[] = [];
     for (const c of s.cars) {
       if (!wrecked(c) && (c === s.car || !view || inStreetView(c, view, 60)))
@@ -98,28 +126,9 @@ export class Crashes {
           c.damage = Math.min(100, (c.damage ?? 0) + amount);
           if ('path' in c) c.speed = 0;
           else c.v = 0;
-          if (!wrecked(c)) continue;
-          const point = { x: c.x, y: c.y };
-          street.wrecks.push({
-            ...point,
-            kind: c.kind,
-            a: 'path' in c ? c.facing : c.a,
-            life: burnSeconds,
-          });
-          combat.effects.push({
-            kind: 'blast',
-            from: point,
-            to: point,
-            life: 0.7,
-          });
-          if ('path' in c) removeTraffic(street, c);
-          s.note = carName(c.kind) + ' exploded. Find another ride.';
+          if (c.damage === 100) c.explodesAt ??= combat.time + escapeSeconds;
         }
       }
-    }
-    if (s.driving && wrecked(s.car)) {
-      toggleVehicle(s, world);
-      s.note = carName(s.car.kind) + ' exploded. Find another ride.';
     }
     [this.contacts, this.next] = [this.next, this.contacts];
     this.next.clear();

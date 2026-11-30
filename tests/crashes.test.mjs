@@ -5,6 +5,8 @@ import { fresh, interact, step, parkedOccupies } from '../src/sim.ts';
 import { canAct, combatPose, freshCombat, stepCombat } from '../src/combat.ts';
 import {
   burnSeconds,
+  escapeSeconds,
+  wrecked,
   createStreet,
   stepStreet,
   trafficOccupies,
@@ -115,12 +117,31 @@ test('fresh impacts damage both vehicles, a held bumper does not, and wrecks cle
   assert.ok(first > 0 && first < 100 && donor.damage === first);
   for (let i = 0; i < 120; i++) tick(1);
   assert.equal(s.car.damage, first);
-  for (let attempt = 0; attempt < 12 && s.driving; attempt++) {
+  for (let attempt = 0; attempt < 12 && !s.car.explodesAt; attempt++) {
     Object.assign(s.car, { x: start.x, y: start.y, v: 0, a: 0 });
-    for (let i = 0; i < 90 && s.driving; i++) tick(1);
+    for (let i = 0; i < 90 && !s.car.explodesAt; i++) tick(1);
   }
   assert.equal(s.car.damage, 100);
   assert.equal(donor.damage, 100);
+  assert.ok(s.driving && !wrecked(s.car) && !wrecked(donor));
+  assert.equal(street.wrecks.length, 0);
+  assert.equal(s.car.explodesAt, world.combat.time + escapeSeconds);
+  assert.equal(vehiclePrompt(s, street), 'Bail out');
+  // Drive away from the impact, then bail before the deadline without braking.
+  const hit = { ...s.car };
+  for (let i = 0; i < 50; i++) tick(-1);
+  assert.ok(Math.abs(s.car.x - hit.x) > 10 && Math.abs(s.car.v) > 19);
+  assert.equal(s.car.explodesAt, hit.explodesAt);
+  assert.ok(toggleVehicle(s, world));
+  assert.equal(toggleVehicle(s, world), false, 'cannot board a burning car');
+  assert.ok(!world.combat.gameOver);
+  const outside = { x: -500, y: -500, width: 20, height: 20 };
+  world.combat.time = hit.explodesAt - dt;
+  crashes.step(s, world, undefined, outside);
+  assert.equal(street.wrecks.length, 0);
+  world.combat.time += dt;
+  crashes.step(s, world, undefined, outside);
+  assert.ok(!world.combat.gameOver && canAct(world.combat));
   assert.ok(
     !s.driving && walkable(s.person, 6) && !parkedOccupies(s, s.person, 6),
   );
@@ -147,7 +168,6 @@ test('fresh impacts damage both vehicles, a held bumper does not, and wrecks cle
     !trafficOccupies(street, s.person, 6),
     'driver exits outside the flames',
   );
-  const outside = { x: -500, y: -500, width: 20, height: 20 };
   for (let i = 0; i < (burnSeconds - 1) / dt; i++)
     stepStreet(street, dt, s, undefined, outside);
   assert.equal(street.wrecks.length, 2);
@@ -163,6 +183,28 @@ test('fresh impacts damage both vehicles, a held bumper does not, and wrecks cle
   );
   Object.assign(s.person, ledger);
   assert.ok(interact(s) && !s.car.damage);
+});
+
+test('remaining inside a burning car ends the run and combat cannot revive Romy', () => {
+  const { s, street, world, donor, crashes, tick } = setup();
+  Object.assign(donor, { x: s.car.x + 104, y: s.car.y, speed: 0, facing: 0 });
+  street.vehicles = [donor];
+  s.car.damage = 95;
+  for (let i = 0; i < 120 && !s.car.explodesAt; i++) tick(1);
+  const deadline = s.car.explodesAt;
+  assert.equal(deadline, world.combat.time + escapeSeconds);
+  world.combat.time = deadline - dt;
+  crashes.step(s, world);
+  assert.ok(s.driving && canAct(world.combat));
+  world.combat.time = deadline;
+  crashes.step(s, world);
+  assert.ok(world.combat.gameOver && wrecked(s.car));
+  assert.equal(world.combat.player.hp, 0);
+  assert.equal(street.wrecks.length, 1);
+  stepCombat(world.combat, s, [], { attack: true }, 20);
+  assert.ok(!canAct(world.combat) && world.combat.gameOver);
+  assert.equal(world.combat.player.hp, 0);
+  assert.equal(freshCombat().gameOver, false);
 });
 
 test('a damaged traffic vehicle retains its condition through takeover and boxed-in F exit', () => {

@@ -12,6 +12,7 @@ import type { Stamp } from './exploration.ts';
 import {
   vehicleOccupies,
   wrecked,
+  burning,
   type Condition,
   type TrafficKind,
 } from './street.ts';
@@ -108,6 +109,8 @@ const bayClear = (s: State, occupied?: Occupied) =>
     (p, r) => parkedOccupies(s, p, r, s.cars[0]) || !!occupied?.(p, r),
   );
 export function objective(s: State, occupied?: Occupied) {
+  if (garage(s) && burning(s.cars[0]))
+    return 'The garage cannot recall a burning car.';
   if (garage(s) && !bayClear(s, occupied))
     return 'The garage bay is blocked. Wait for traffic to clear.';
   return s.driving
@@ -121,7 +124,8 @@ const nearbySight = (s: State) =>
 export function prompt(s: State, occupied?: Occupied) {
   const site = nearbySight(s);
   if (site && !s.stamps.includes(site.id)) return 'Read field note';
-  if (garage(s)) return bayClear(s, occupied) ? 'Call car to the bay' : '';
+  if (garage(s) && !burning(s.cars[0]))
+    return bayClear(s, occupied) ? 'Call car to the bay' : '';
   return '';
 }
 export function interact(s: State, occupied?: Occupied): boolean {

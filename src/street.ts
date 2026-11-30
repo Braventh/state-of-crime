@@ -34,8 +34,10 @@ export const trafficKinds = [
 ] as const;
 export type TrafficKind = (typeof trafficKinds)[number];
 type Pose = Point & { facing: number };
-export type Condition = { damage?: number };
-export const wrecked = (c: Condition) => (c.damage ?? 0) >= 100;
+export const escapeSeconds = 5;
+export type Condition = { damage?: number; explodesAt?: number };
+export const burning = (c: Condition) => c.explodesAt !== undefined;
+export const wrecked = (c: Condition) => (c.damage ?? 0) >= 100 && !burning(c);
 export type StreetVehicle = Walker &
   Condition & {
     kind: TrafficKind;

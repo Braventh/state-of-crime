@@ -44,6 +44,7 @@ type Effect = {
   life: number; // seconds remaining
 };
 export type Combat = {
+  gameOver: boolean;
   time: number;
   weapon: Weapon;
   player: Fighter & { safeUntil: number };
@@ -78,6 +79,7 @@ const moves = {
 } as const;
 
 export const freshCombat = (): Combat => ({
+  gameOver: false,
   time: 0,
   weapon: 'fists',
   player: { hp: 100, readyAt: 0, safeUntil: 0 },
@@ -399,6 +401,7 @@ export function stepCombat(
     if (c.effects[i].life <= 0) c.effects.splice(i, 1);
   }
 
+  if (c.gameOver) return;
   const f = c.player;
   if (!f.hp && c.time >= f.motion!.end) {
     f.hp = 100;

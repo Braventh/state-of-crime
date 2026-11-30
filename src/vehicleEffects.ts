@@ -32,14 +32,20 @@ export function drawSmoke(
   }
 }
 
-function drawFire(g: Graphics, w: Wreck, time: number) {
-  const cs = Math.cos(w.a),
-    sn = Math.sin(w.a);
+export function drawFire(
+  g: Graphics,
+  at: Point,
+  angle: number,
+  time: number,
+  strength = 1,
+) {
+  const cs = Math.cos(angle),
+    sn = Math.sin(angle);
   for (const d of [-8, 2, 13]) {
-    const x = cs * d,
-      y = sn * d * 0.88 - 5;
+    const x = at.x + cs * d,
+      y = at.y + sn * d * 0.88 - 5;
     const wave = Math.sin(time * 8 + d);
-    const h = (11 + 4 * wave) * Math.min(1, 0.25 + w.life / 1.5);
+    const h = (11 + 4 * wave) * strength;
     g.fillStyle(0xc9502d, 0.94).fillTriangle(
       x - 6,
       y,
@@ -58,7 +64,7 @@ function drawFire(g: Graphics, w: Wreck, time: number) {
     );
     g.fillStyle(0xffdc82).fillTriangle(x - 2, y, x + 2, y, x + 1, y - h * 0.35);
   }
-  drawSmoke(g, { x: 3 * cs, y: -13 }, time, true);
+  drawSmoke(g, { x: at.x + 3 * cs, y: at.y - 13 }, time, true);
 }
 
 type Remains = {
@@ -133,7 +139,13 @@ export class WreckView {
       v.body.setAlpha(alpha);
       v.fire.clear().setAlpha(alpha);
       const age = reduced ? 0.45 : Math.floor((burnSeconds - w.life) * 12) / 12;
-      drawFire(v.fire, w, age + Math.abs(w.x % 1));
+      drawFire(
+        v.fire,
+        { x: 0, y: 0 },
+        w.a,
+        age + Math.abs(w.x % 1),
+        Math.min(1, 0.25 + w.life / 1.5),
+      );
     }
   }
   destroy() {

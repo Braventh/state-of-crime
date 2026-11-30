@@ -1,24 +1,26 @@
 # State of Crime: Sold As Is
 
-**Chapter 01 · Lot Lizard** is the opening story mission on the four Rattlechain Isles. Romy Pike and Kit Bell can earn the key to Gullwing Garage by bringing auction Lot 09 home. The chapter ends on the islands; no mainland or subsequent mission is implemented.
+**Rattlechain Isles** is an English-language, single-player island sandbox. Start on foot at Pelican Service beside Sunday Best, explore the roads on either side of the water, and look for field notes at local landmarks. The yard office can call the car back to its bay. There is no active story mission.
 
-1. Outside the apartment at Gullwing Flats, collect Kit’s release slip. Walk west across Widow’s Walk to the orange coupe at Pelican Service.
-2. Drive Sunday Best via the short North Span or the longer South Span through Lowhook Key and Tide Cut. Park in the striped bay at Gullwing Yard.
-3. Get out and sign the office ledger. The garage can now recall the car to its bay. Explore Squall Watch, Cracked Ice Works and Latch Ferry to collect three optional field notes.
+| Action                                                             | Control                               |
+| ------------------------------------------------------------------ | ------------------------------------- |
+| Walk or drive in screen directions                                 | WASD / arrows; hold two for diagonals |
+| Coast straight                                                     | Release directional input             |
+| Brake                                                              | Space                                 |
+| Run on foot                                                        | Hold Shift while moving               |
+| Equip fists, club or pistol                                        | 1 / 2 / 3, or touch Gear              |
+| Attack ahead, or aim at a spot                                     | G / Attack, or click / tap the scene  |
+| Enter any nearby vehicle; stop to get back out                     | F / Vehicle                           |
+| Read a field note or use the garage                                | E / Use                               |
+| Pause and open the island chart                                    | Escape / Field Guide                  |
 
-| Action                                          | Control                  |
-| ----------------------------------------------- | ------------------------ |
-| Walk                                            | WASD or arrow keys       |
-| Drive toward a screen direction (default)       | WASD or arrow keys       |
-| Aim diagonally                                  | Two directions, e.g. W+D |
-| Coast straight                                  | Release the directions   |
-| Brake                                           | Space                    |
-| Enter, exit, or deliver a nearly stationary car | E                        |
-| Pause / resume                                  | Escape or Field Guide    |
+Taking an occupied vehicle pulls its driver out. Some fight back, some chase, and others flee. Empty vehicles stay where you park them until you return to Pelican.
 
-Screen-direction driving turns the coupe gradually toward the held keys, tighter at low speed and wider at high speed. The pointer has no effect. For the previous handling, select **Cursor steering** in the Field Guide: point and hold W/↑ to drive; S/↓ brakes then reverses, and A/D can steer manually. The selection stays on this browser when storage is available.
+Turns are tighter at low speed and wider at high speed. The default needs no mouse. Optional **Cursor steering** in the Field Guide uses W/Up to drive toward the pointer, S/Down to brake and reverse, and A/D for manual steering. The preference is remembered on this browser.
 
-Touch devices get directional, brake and use buttons. The chart shows your heading and the current target; distance is straight-line distance, not a prescribed route. The Field Guide has a full island chart and checkpoint retry. Story milestones and discoveries save locally in this browser. Restart job starts a new chapter; refreshing resumes the last checkpoint, not the exact parking spot.
+Refresh or choose **Return to Pelican** to start beside the coupe. Landmarks already discovered are remembered locally. A save from the parked Lot Lizard chapter contributes valid field notes only: its stage and checkpoint never resume the mission, and the original save is left intact.
+
+Wagons, cabs, marked cruisers and foot patrols share the five keys. Residents may flee or fight back. Actor poses, traffic, combat effects and sea crests all follow the scene clock. At rest the island runs at eight ambient frames per second for up to one minute, then sleeps until input; reduced motion skips that ambient interval. The Field Guide and hidden tabs stop the loop immediately. See [the island design and visual sources](ISLANDS.md) for the road route and original geography.
 
 ## Run locally
 
@@ -29,6 +31,4 @@ npm ci
 npm run dev
 ```
 
-Run `npm test` for headless simulation tests; `npm run build` type-checks and builds the static game in `dist/`. Use `npm run preview` to serve that build.
-
-The world geometry is shared by the map, collision and artwork. The simulation owns interactions, including ledger signatures, field notes and garage recall. Chapter data supplies English story beats and safe respawn anchors. Checkpoints serialize only the story stage and field-note IDs to a versioned local slot with a backup. The original oblique art is baked into 768 × 640 landscape chunks with 48 pre-rendered car headings. The renderer sleeps when idle or paused. No remote assets, 3D engine or backend.
+Run `npm test` for simulation and save compatibility tests. `npm run build` type-checks and produces a static site in `dist/`; `npm run preview` serves that build. There is no backend, account or remote asset dependency.

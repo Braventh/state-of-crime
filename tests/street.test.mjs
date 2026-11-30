@@ -233,6 +233,32 @@ test('permit holders on separate lanes can clear neighboring junctions', () => {
   assert.ok(east.x > 110 && west.x < -10);
 });
 
+test('turning cars yield when a stopped vehicle overhangs the bend', () => {
+  const s = createStreet({
+    walks: [],
+    lanes: [
+      pts([0, 0], [100, 0], [100, 140], [0, 140]),
+      pts([124, 20], [300, 20], [300, 140], [124, 140]),
+    ],
+  });
+  const a = s.vehicles[0],
+    b = s.vehicles.find((v) => v.path !== a.path);
+  s.vehicles = [a, b];
+  Object.assign(a, { x: 60, y: 0, facing: 0, along: 60 });
+  Object.assign(b, { x: 124, y: 20, facing: 0, along: 0 });
+  const actor = { ...player, person: { x: 154, y: 20 } };
+  for (let i = 0; i < 180; i++) {
+    tick(s, 1, actor);
+    assert.equal(b.speed, 0);
+    assert.ok(
+      a.y < 20,
+      'turning car drove through the stationary rear quarter',
+    );
+  }
+  tick(s, 180);
+  assert.ok(a.y > 75, 'turn resumes once the tail clears the lane');
+});
+
 test('distant traffic keeps circulating towards the camera without creating sprites', () => {
   const s = createStreet(routes),
     car = s.vehicles[0],

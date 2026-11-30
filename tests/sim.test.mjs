@@ -375,3 +375,16 @@ test('absent or damaged storage is not a blocker to free roam', () => {
     assert.equal(prompt(s), 'Enter Sunday Best');
   }
 });
+test('an invalid legacy stage does not mask field notes in its valid backup', () => {
+  const data = new Map([
+    [
+      'sold-as-is:chapter-one:v1',
+      JSON.stringify({ v: 1, stage: '?', stamps: [] }),
+    ],
+    [
+      'sold-as-is:chapter-one:v1:backup',
+      JSON.stringify({ v: 1, stage: 'delivery', stamps: ['ice'] }),
+    ],
+  ]);
+  assert.deepEqual(loadNotes({ getItem: (k) => data.get(k) ?? null }), ['ice']);
+});

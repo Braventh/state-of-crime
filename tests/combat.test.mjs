@@ -199,12 +199,12 @@ test('first police sidearm unlocks firing; cooldowns and empty or locked invento
   attack('pistol', officer);
   assert.equal(combatPose(c), undefined);
   assert.equal(c.effects.length, 0);
-  for (let i = 0; i < 3; i++) {
-    attack('club', officer);
-    tick(38);
-  }
+  c.weapon = 'club';
+  for (let i = 0; i < 300 && officer.hp !== 0; i++)
+    tick(1, { attack: true, aim: officer });
+  assert.equal(officer.hp, 0);
   s.person.y = 60;
-  tick(110);
+  tick(125);
   assert.equal(people.length, 0);
   assert.equal(c.drops[0].kind, 'pistol');
   assert.equal(c.inventory.hasPistol, false);

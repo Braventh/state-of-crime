@@ -576,7 +576,11 @@ class Isles extends Phaser.Scene {
     }
     if (pockets.cash !== cash || pockets.rounds !== rounds) {
       try {
-        this.savedPockets = storeInventory(localStorage, this.savedPockets, pockets);
+        this.savedPockets = storeInventory(
+          localStorage,
+          this.savedPockets,
+          pockets,
+        );
         Object.assign(pockets, this.savedPockets);
       } catch {
         /* Keep pockets for this session. */

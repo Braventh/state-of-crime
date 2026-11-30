@@ -21,7 +21,6 @@ export type State = {
   stamps: Stamp[];
   note: string;
   mileage: number;
-  frontImpactHeading?: number;
   backOut?: { heading: number; until: number };
 };
 export type DriveMode = 'screen' | 'cursor';
@@ -128,7 +127,6 @@ export function interact(s: State): boolean {
   }
   if (!s.driving && s.stage === 'done' && dist(s.person, ledger) < 34) {
     Object.assign(s.car, dropCenter, { v: 0, a: 0 });
-    s.frontImpactHeading = undefined;
     s.note = 'Gullwing Garage — Sunday Best is waiting in the striped bay.';
     return true;
   }
@@ -159,6 +157,26 @@ export function targetName(s: State) {
 }
 const brakeRate = 450;
 const aimRadius = 12;
+const retreat = 36;
+function needsBackOut(c: Car, heading: number, maxTurn: number) {
+  const delta = heading - c.a;
+  const error = Math.atan2(Math.sin(delta), Math.cos(delta));
+  // Only sweep the stationary part of the turn. Once facing forward the
+  // car can pull clear; demanding a full pivot would reverse unnecessarily.
+  const sweep = Math.max(0, Math.abs(error) - Math.PI / 2);
+  for (let turn = maxTurn; turn <= sweep + maxTurn; turn += maxTurn) {
+    if (fits({ ...c, a: c.a + Math.sign(error) * turn })) continue;
+    // Don't start reversing into a second obstacle.
+    for (let d = 1; d <= retreat; d++) {
+      if (
+        !fits({ ...c, x: c.x - d * Math.cos(c.a), y: c.y - d * Math.sin(c.a) })
+      )
+        return false;
+    }
+    return true;
+  }
+  return false;
+}
 function turnToward(c: Car, heading: number, maxTurn: number) {
   const delta = heading - c.a;
   const error = Math.atan2(Math.sin(delta), Math.cos(delta));
@@ -167,6 +185,7 @@ function turnToward(c: Car, heading: number, maxTurn: number) {
   return error;
 }
 export function step(s: State, i: Input, dt: number) {
+  if (dt <= 0) return;
   if (!s.driving) {
     if (!i.x && !i.y) return;
     const len = Math.hypot(i.x, i.y),
@@ -197,9 +216,12 @@ export function step(s: State, i: Input, dt: number) {
       else {
         const speed = Math.min(1, Math.abs(c.v) / 246);
         const maxTurn = (6 - 3.3 * speed) * dt;
-        // A front impact leaves a known line of retreat behind the coupe.
-        if (c.v === 0 && alignment < -0.01 && s.frontImpactHeading === c.a) {
-          s.backOut = { heading, until: s.mileage + 36 };
+        if (
+          c.v === 0 &&
+          alignment < -0.01 &&
+          needsBackOut(c, heading, maxTurn)
+        ) {
+          s.backOut = { heading, until: s.mileage + retreat };
           throttle = -1;
         } else {
           s.backOut = undefined;
@@ -247,12 +269,8 @@ export function step(s: State, i: Input, dt: number) {
   const x = c.x + Math.cos(c.a) * c.v * dt,
     y = c.y + Math.sin(c.a) * c.v * dt;
   if (fits({ ...c, x, y })) {
-    if (c.v !== 0) s.frontImpactHeading = undefined;
     s.mileage += Math.hypot(x - c.x, y - c.y);
     c.x = x;
     c.y = y;
-  } else {
-    s.frontImpactHeading = c.v > 0 ? c.a : undefined;
-    c.v = 0;
-  }
+  } else c.v = 0;
 }

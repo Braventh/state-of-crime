@@ -359,6 +359,31 @@ test('Up steers north past the route sign instead of reversing into it', () => {
   assert.ok(s.car.y < 495 && s.car.v > 0);
 });
 
+test('a clear U-turn at Widow’s Walk does not reverse into the route sign', () => {
+  const s = fresh('delivery');
+  Object.assign(s.car, { x: 705, y: 550 });
+  for (let n = 0; n < 180; n++) tick(s, { ...idle, x: 1 });
+  assert.equal(s.car.v, 0);
+  for (let n = 0; n < 150; n++) {
+    tick(s, { ...idle, x: -1 });
+    assert.ok(fits(s.car) && s.car.v >= 0);
+  }
+  assert.ok(s.car.x < 564);
+});
+
+test('braking short of the wheel stops still leaves a way out', () => {
+  const s = fresh('delivery');
+  for (let n = 0; n < 61; n++) tick(s, { ...idle, x: -1, y: -1 });
+  for (let n = 0; n < 60; n++) tick(s, { ...idle, brake: true });
+  const stopped = { ...s.car };
+  assert.equal(stopped.v, 0);
+  for (let n = 0; n < 120; n++) {
+    tick(s, { ...idle, x: 1 });
+    assert.ok(fits(s.car));
+  }
+  assert.ok(s.car.x > stopped.x + 60 && s.car.v > 0);
+});
+
 test('stale tabs cannot erase a later chapter, stamps or a deliberate restart', () => {
   const data = new Map(),
     storage = {

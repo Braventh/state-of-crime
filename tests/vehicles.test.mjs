@@ -177,7 +177,7 @@ test('drivers fight, pursue without striking, or flee relative to the vehicle, n
   assert.equal(outcomes.size, 3);
 });
 
-test('failed exit leaves the car occupied; moving away restores a safe exit', () => {
+test('F finds a walkable gap when residents cover all four normal doors', () => {
   const w = setup(),
     { s, street } = w;
   assert.ok(toggleVehicle(s, w));
@@ -188,8 +188,63 @@ test('failed exit leaves the car occupied; moving away restores a safe exit', ()
     [34, 0],
     [-34, 0],
   ].map(([dx, dy]) => ({ x: x + dx, y: y + dy }));
-  assert.equal(toggleVehicle(s, w), false);
-  assert.equal(s.driving, true);
-  s.car.x += 120;
-  assert.ok(toggleVehicle(s, w) && walkable(s.person, 6));
+  assert.ok(toggleVehicle(s, w) && !s.driving && walkable(s.person, 6));
+  assert.ok(!parkedOccupies(s, s.person, 6));
+  assert.ok(street.people.every((p) => dist(p, s.person) >= 11));
+  assert.ok(dist(s.car, s.person) < 43);
+  assert.ok(toggleVehicle(s, w) && s.driving);
+});
+
+test('one F press frees a stationary boxed-in driver without moving anything else or resetting progress', () => {
+  const w = setup(),
+    { s, street } = w;
+  assert.ok(toggleVehicle(s, w));
+  s.stamps.push('ice');
+  s.mileage = 912;
+  const { x, y } = s.car;
+  street.vehicles = [
+    [-41, 0],
+    [41, 0],
+    [0, 22],
+    [0, -22],
+  ].map(([dx, dy], i) => ({
+    ...street.vehicles[i],
+    x: x + dx,
+    y: y + dy,
+    facing: 0,
+    speed: 0,
+  }));
+  const occupied = (p, r) => trafficOccupies(street, p, r);
+  for (let i = 0; i < 60; i++)
+    step(s, { x: 1, y: 0, brake: false }, dt, occupied);
+  assert.equal(s.car.x, x);
+  assert.equal(s.car.v, 0);
+  assert.equal(exitPosition(s.car, occupied), undefined);
+  const vehicles = structuredClone(s.cars);
+  const traffic = street.vehicles.map(({ id, x, y }) => ({ id, x, y }));
+  assert.ok(toggleVehicle(s, w));
+  assert.ok(!s.driving && walkable(s.person, 6) && !occupied(s.person, 6));
+  assert.ok(!parkedOccupies(s, s.person, 6) && dist(s.person, s.car) < 100);
+  assert.deepEqual(s.cars, vehicles);
+  assert.deepEqual(
+    street.vehicles.map(({ id, x, y }) => ({ id, x, y })),
+    traffic,
+  );
+  assert.equal(s.mileage, 912);
+  assert.deepEqual(s.stamps, ['ice']);
+  const at = { ...s.person };
+  step(s, { x: 1, y: 0, brake: false }, dt, occupied);
+  assert.ok(dist(at, s.person) > 0);
+});
+
+test('a car embedded in scenery recovers to nearby ground, not the previous island', () => {
+  const w = setup(),
+    { s } = w;
+  Object.assign(s.car, { x: 1400, y: 410 });
+  s.driving = true;
+  const car = { ...s.car };
+  assert.ok(!walkable(car, 6) && dist(car, s.person) > 500);
+  assert.ok(toggleVehicle(s, w));
+  assert.ok(walkable(s.person, 6) && dist(s.person, car) < 140);
+  assert.deepEqual(s.car, car);
 });

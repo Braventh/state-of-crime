@@ -216,7 +216,9 @@ function wound(
 ) {
   f.hp = Math.max(0, f.hp - damage);
   f.strike = undefined;
-  pose(f, f.hp ? 'hurt' : 'down', facing, c.time, f.hp ? 0.19 : downTime);
+  if (!f.hp) pose(f, 'down', facing, c.time, downTime);
+  else if (f.motion?.action !== 'down' || c.time >= f.motion.end)
+    pose(f, 'hurt', facing, c.time, 0.19);
   f.readyAt = Math.max(f.readyAt, c.time + 0.26);
   const point = { x: at.x, y: at.y };
   c.effects.push({ kind: 'impact', from: point, to: point, life: 0.15 });

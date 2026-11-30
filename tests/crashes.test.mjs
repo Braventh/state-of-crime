@@ -45,6 +45,29 @@ test('an actual drive knocks a pedestrian down, costs health and allows recovery
   assert.notEqual(combatPose(world.combat, npc.id)?.action, 'down');
 });
 
+test('a nonfatal follow-up hit does not end a road knockdown early', () => {
+  const { s, street, world, npc, crashes } = setup();
+  Object.assign(npc, { x: s.car.x + 12, y: s.car.y });
+  street.people = [npc];
+  s.car.v = 50;
+  crashes.step(s, world);
+  const f = world.combat.residents.get(npc.id);
+  const down = f.motion,
+    hp = f.hp;
+  s.driving = false;
+  s.person = { x: npc.x - 17, y: npc.y };
+  for (let i = 0; i < 12; i++)
+    stepCombat(
+      world.combat,
+      s,
+      street.people,
+      { attack: i === 0, aim: npc },
+      dt,
+    );
+  assert.ok(f.hp < hp && f.hp > 0);
+  assert.deepEqual(f.motion, down);
+});
+
 test('parked cars and slow contact do not knock down a passerby', () => {
   const { s, street, world, npc, crashes } = setup();
   Object.assign(npc, { x: s.car.x, y: s.car.y });

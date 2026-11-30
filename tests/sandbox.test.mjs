@@ -8,10 +8,16 @@ import {
   isEngaged,
   stepCombat,
 } from '../src/combat.ts';
-import { streetRoutes, walkable } from '../src/world.ts';
+import { dropCenter, streetRoutes, walkable } from '../src/world.ts';
 
 const dt = 1 / 60;
 const forward = { x: 1, y: 0, brake: false };
+test('the striped recall bay is clear of every passing traffic lane', () => {
+  const lanes = new Set(createStreet(streetRoutes).vehicles.map((v) => v.lane));
+  for (const lane of lanes)
+    for (const p of lane)
+      assert.ok(Math.hypot(p.x - dropCenter.x, p.y - dropCenter.y) > 50);
+});
 test('the coupe stops behind a stationary street vehicle on the Pelican lot', () => {
   const s = fresh();
   const street = { vehicles: [{ x: s.car.x + 82, y: s.car.y, facing: 0 }] };

@@ -1,0 +1,5 @@
+{
+  "width": 48, "height": 51, "footY": 36, "headings": 8,
+  "looks": ["player", "dockhand", "tourist", "courier", "officer"],
+  "clips": {"idle": 1, "walk": 8, "run": 8, "punch": 5, "swing": 6, "shoot": 4, "hurt": 3, "down": 4}
+}

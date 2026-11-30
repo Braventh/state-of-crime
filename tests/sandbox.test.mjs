@@ -82,6 +82,31 @@ test('Glassfin traffic clears after a pedestrian leaves the bend', () => {
   );
   assert.ok(nearby.length && nearby.every((v) => v.speed > 1));
 });
+test('a driver can take both Glassfin bends as cross traffic arrives', () => {
+  for (const delay of [0, 150, 300, 450, 600, 750]) {
+    const s = fresh(),
+      street = createStreet(streetRoutes);
+    Object.assign(s.car, { x: 2935, y: 805 });
+    s.driving = true;
+    const view = { x: 2840, y: 620, width: 760, height: 520 };
+    const occupied = (p, r) => trafficOccupies(street, p, r);
+    for (const x of [-11, 0, 11])
+      assert.ok(!occupied({ x: s.car.x + x, y: s.car.y }, 7));
+    const tick = (x, y, brake = false) => {
+      step(s, { x, y, brake }, dt, occupied);
+      stepStreet(street, dt, s, undefined, view);
+    };
+    for (let n = 0; n < delay; n++) tick(0, 0);
+    for (const [axis, goal] of [['x', 3121], ['y', 900], ['x', 3240]]) {
+      for (let n = 0; n < 450 && s.car[axis] < goal; n++) {
+        const throttle = Number(s.car.v < 62);
+        tick(axis === 'x' ? throttle : 0, axis === 'y' ? throttle : 0);
+      }
+      assert.ok(s.car[axis] >= goal, `stuck before ${axis}=${goal} after ${delay} ticks`);
+      for (let n = 0; n < 60 && s.car.v > 1; n++) tick(0, 0, true);
+    }
+  }
+});
 test('the coupe stops behind a stationary street vehicle on the Pelican lot', () => {
   const s = fresh();
   const street = { vehicles: [{ x: s.car.x + 82, y: s.car.y, facing: 0 }] };

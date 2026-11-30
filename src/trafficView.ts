@@ -2,16 +2,13 @@ import type Phaser from 'phaser';
 import { carFrame, CELL, COLS, HEADINGS, paintCoupeSheet } from './coupe.ts';
 import {
   inStreetView,
+  trafficKinds,
   type Street,
   type TrafficKind,
   type Viewport,
 } from './street.ts';
 
-const textureKeys: Record<TrafficKind, string> = {
-  wagon: 'traffic:wagon',
-  taxi: 'traffic:taxi',
-  patrol: 'traffic:patrol',
-};
+export const trafficTexture = (kind: TrafficKind) => `traffic:${kind}` as const;
 
 export class TrafficView {
   private scene: Phaser.Scene;
@@ -19,8 +16,8 @@ export class TrafficView {
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
-    for (const kind of ['wagon', 'taxi', 'patrol'] as const) {
-      const key = textureKeys[kind];
+    for (const kind of trafficKinds) {
+      const key = trafficTexture(kind);
       if (scene.textures.exists(key)) continue;
       const sheet = scene.textures.createCanvas(
         key,
@@ -46,7 +43,7 @@ export class TrafficView {
     let count = 0;
     for (const car of street.vehicles) {
       if (!inStreetView(car, viewport)) continue;
-      const key = textureKeys[car.kind],
+      const key = trafficTexture(car.kind),
         frame = carFrame(car.facing);
       const sprite =
         this.sprites[count] ??

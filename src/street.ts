@@ -23,7 +23,15 @@ export type StreetPerson = Walker & {
   trail: Point[];
   busy: boolean;
 };
-export type TrafficKind = 'wagon' | 'taxi' | 'patrol';
+export const trafficKinds = [
+  'patrol',
+  'taxi',
+  'pickup',
+  'wagon',
+  'van',
+  'roadster',
+] as const;
+export type TrafficKind = (typeof trafficKinds)[number];
 type Pose = Point & { facing: number };
 export type StreetVehicle = Walker & {
   kind: TrafficKind;
@@ -156,10 +164,9 @@ export function createStreet(routes: StreetRoutes): Street {
       p.facing = sample(path, (i * path.length) / samples, p);
       return p;
     });
-    const count = Math.max(1, Math.floor(path.length / 290));
+    const count = Math.max(1, Math.floor(path.length / 580));
     for (let n = 0; n < count; n++) {
-      const kind =
-        (row + n) % 5 === 0 ? 'patrol' : (row + n) % 3 === 1 ? 'taxi' : 'wagon';
+      const kind = trafficKinds[(row + n) % trafficKinds.length];
       const car: StreetVehicle = {
         id: `lane-${row}-${n}`,
         kind,

@@ -165,6 +165,18 @@ test('the yard bay and office are ordinary free-roam stops', () => {
   assert.ok(!s.driving && s.car.x === dropCenter.x);
   assert.doesNotMatch(objective(s), /mission|deliver|ledger/i);
 });
+test('the garage waits for the whole coupe footprint to clear before recalling', () => {
+  const s = fresh();
+  Object.assign(s.person, ledger);
+  const before = { ...s.car };
+  const blocked = (p) => p.x > dropCenter.x + 10;
+  assert.equal(prompt(s, blocked), '');
+  assert.match(objective(s, blocked), /bay is blocked/);
+  assert.equal(interact(s, blocked), false);
+  assert.deepEqual(s.car, before);
+  assert.ok(interact(s, () => false));
+  assert.equal(s.car.x, dropCenter.x);
+});
 test('foot and vehicle cannot drive through the service building or water', () => {
   const s = fresh();
   s.person.x = 326; // Approach the wall through the gap between wheel stops.

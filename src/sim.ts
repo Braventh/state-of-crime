@@ -60,7 +60,11 @@ function exitPosition(c: Car, occupied?: Occupied) {
     if (walkable(p, 6) && !occupied?.(p, 6)) return p;
   }
 }
-export function objective(s: State) {
+const garage = (s: State) => !s.driving && dist(s.person, ledger) < 34;
+const parkedInBay = () => ({ ...dropCenter, v: 0, a: 0 });
+export function objective(s: State, occupied?: Occupied) {
+  if (garage(s) && !fits(parkedInBay(), occupied))
+    return 'The garage bay is blocked. Wait for traffic to clear.';
   return s.driving
     ? 'Open roads. Stop and press E to get out.'
     : 'Explore on foot or press E beside the coupe to drive.';
@@ -69,24 +73,25 @@ const nearbySight = (s: State) =>
   Math.abs(s.car.v) <= 19
     ? sights.find((b) => dist(s.driving ? s.car : s.person, b) < 40)
     : undefined;
-export function prompt(s: State) {
+export function prompt(s: State, occupied?: Occupied) {
   const site = nearbySight(s);
   if (site && !s.stamps.includes(site.id)) return 'Read field note';
-  if (!s.driving && dist(s.person, ledger) < 34) return 'Call car to the bay';
+  if (garage(s))
+    return fits(parkedInBay(), occupied) ? 'Call car to the bay' : '';
   if (!s.driving) return dist(s.person, s.car) < 43 ? 'Enter Sunday Best' : '';
   if (Math.abs(s.car.v) > 19) return '';
   return 'Exit vehicle';
 }
 export function interact(s: State, occupied?: Occupied): boolean {
-  if (!prompt(s)) return false;
+  if (!prompt(s, occupied)) return false;
   const site = nearbySight(s);
   if (site && !s.stamps.includes(site.id)) {
     s.stamps.push(site.id);
     s.note = site.name + ' — ' + site.note;
     return true;
   }
-  if (!s.driving && dist(s.person, ledger) < 34) {
-    Object.assign(s.car, dropCenter, { v: 0, a: 0 });
+  if (garage(s)) {
+    Object.assign(s.car, parkedInBay());
     s.note = 'Gullwing Garage — Sunday Best is waiting in the striped bay.';
     return true;
   }

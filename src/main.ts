@@ -526,7 +526,7 @@ class Isles extends Phaser.Scene {
     const s = this.state,
       p = s.driving ? s.car : s.person,
       t = s.driving ? undefined : s.car,
-      use = this.combat.player.hp > 0 ? prompt(s) : '';
+      use = this.combat.player.hp > 0 ? prompt(s, this.occupied) : '';
     const touch = el('touch');
     if (touch.classList.contains('in-car') !== s.driving)
       touch.classList.toggle('in-car', s.driving);
@@ -607,7 +607,7 @@ class Isles extends Phaser.Scene {
     setText(
       hud.objective,
       this.combat.player.hp > 0
-        ? objective(s)
+        ? objective(s, this.occupied)
         : 'Knocked down. Catch your breath to get back up.',
     );
     setText(hud.speaker, s.note ? 'ISLAND NOTE' : 'TIDEWIRE FM');

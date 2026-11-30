@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dist, fresh, interact, step } from '../src/sim.ts';
+import { dist, fresh, step } from '../src/sim.ts';
+import { toggleVehicle } from '../src/vehicles.ts';
 import { createStreet, trafficOccupies, stepStreet } from '../src/street.ts';
 import {
   combatPose,
@@ -24,7 +25,7 @@ for (const center of spans) {
       street = createStreet(streetRoutes);
     const occupied = (p, r) => trafficOccupies(street, p, r);
     const y = center + 10;
-    assert.ok(interact(s, occupied));
+    assert.ok(toggleVehicle(s, { street, combat: freshCombat() }));
     for (const p of [
       { x: westX, y: 555 },
       { x: westX, y },
@@ -84,15 +85,19 @@ test('Glassfin traffic clears after a pedestrian leaves the bend', () => {
 });
 test('the coupe stops behind a stationary street vehicle on the Pelican lot', () => {
   const s = fresh();
-  const street = { vehicles: [{ x: s.car.x + 82, y: s.car.y, facing: 0 }] };
+  const street = {
+    people: [],
+    crossings: [],
+    vehicles: [{ x: s.car.x + 82, y: s.car.y, facing: 0 }],
+  };
   const occupied = (p, r) => trafficOccupies(street, p, r);
-  assert.ok(interact(s, occupied));
+  assert.ok(toggleVehicle(s, { street, combat: freshCombat() }));
   for (let i = 0; i < 180; i++) step(s, forward, dt, occupied);
   assert.ok(
     s.car.x > street.vehicles[0].x - 65 && s.car.x < street.vehicles[0].x - 32,
   );
   assert.equal(s.car.v, 0);
-  assert.ok(interact(s, occupied));
+  assert.ok(toggleVehicle(s, { street, combat: freshCombat() }));
   assert.ok(walkable(s.person, 6) && !occupied(s.person, 6));
 });
 
@@ -118,7 +123,7 @@ test('combat gives an island resident control, then returns them to their patrol
   const atHit = { x: nearest.x, y: nearest.y };
   for (let i = 0; i < 60; i++) tick(false);
   assert.ok(Math.hypot(nearest.x - atHit.x, nearest.y - atHit.y) > 5);
-  assert.ok(interact(s));
+  assert.ok(toggleVehicle(s, { street, combat: c }));
   tick(false);
   assert.equal(nearest.busy, false);
   assert.ok(walkable(nearest, 5));

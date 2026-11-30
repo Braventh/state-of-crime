@@ -7,6 +7,8 @@ const atlasURL = new URL('./assets/isles.webp', import.meta.url).href;
 import {
   WIDTH,
   HEIGHT,
+  buildings,
+  walkable,
   placeName,
   sights,
   streetRoutes,
@@ -42,8 +44,11 @@ import {
   prompt,
   interact,
   objective,
+  parkedOccupies,
+  carName,
   type DriveMode,
 } from './sim.ts';
+import { toggleVehicle, vehiclePrompt } from './vehicles.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as T;
@@ -60,6 +65,7 @@ const actions = new Set([
   'ArrowDown',
   'KeyE',
   'KeyF',
+  'KeyG',
   'Digit1',
   'Digit2',
   'Digit3',
@@ -106,7 +112,7 @@ class Isles extends Phaser.Scene {
   hasDriven = false;
   remainder = 0;
   open = false;
-  queued = false;
+  queued?: 'use' | 'vehicle';
   tipRemaining = 0;
   idleMs = 0;
   ambientTimer?: number;
@@ -114,7 +120,7 @@ class Isles extends Phaser.Scene {
   driveMode: DriveMode = 'screen';
   cursor?: { x: number; y: number };
   aim = new Phaser.Math.Vector2();
-  car!: Phaser.GameObjects.Image;
+  cars: Phaser.GameObjects.Image[] = [];
   person!: CharacterView;
   street = createStreet(streetRoutes);
   combat = freshCombat();
@@ -124,6 +130,13 @@ class Isles extends Phaser.Scene {
   updateWater!: ReturnType<typeof createWaterOverlay>;
   attack?: { aim?: Point };
   occupied = (p: Point, r: number) => trafficOccupies(this.street, p, r);
+  combatGround = {
+    cover: buildings,
+    canStand: (p: Point) =>
+      walkable(p, 5) &&
+      !this.occupied(p, 5) &&
+      !parkedOccupies(this.state, p, 5),
+  };
   busy = (id: string) => isEngaged(this.combat, id);
   label!: Phaser.GameObjects.Text;
   occluders: Phaser.GameObjects.Image[] = [];
@@ -185,7 +198,6 @@ class Isles extends Phaser.Scene {
         CELL,
         CELL,
       );
-    this.car = this.add.image(0, 0, 'coupe', 0);
     this.person = new CharacterView(this, 'player');
     this.traffic = new TrafficView(this);
     this.effects = this.add.graphics().setDepth(HEIGHT + 1);
@@ -222,9 +234,6 @@ class Isles extends Phaser.Scene {
     resize();
     this.scale.on('resize', resize);
     window.addEventListener('resize', () => this.wake());
-    const use = () => {
-      if (!this.open) this.queued = true;
-    };
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && !e.repeat) {
         e.preventDefault();
@@ -239,9 +248,10 @@ class Isles extends Phaser.Scene {
       )
         return;
       e.preventDefault();
-      if (e.code === 'KeyE' && !e.repeat) use();
+      if (e.code === 'KeyE' && !e.repeat) this.queued = 'use';
+      if (e.code === 'KeyF' && !e.repeat) this.queued = 'vehicle';
       if (!this.state.driving && !e.repeat) {
-        if (e.code === 'KeyF') this.attack = {};
+        if (e.code === 'KeyG') this.attack = {};
         if (/^Digit[123]$/.test(e.code))
           this.combat.weapon = gear[Number(e.code.slice(-1)) - 1]!;
       }
@@ -256,7 +266,7 @@ class Isles extends Phaser.Scene {
     window.addEventListener('keyup', (e) => keys.delete(e.code));
     const loseFocus = () => {
       keys.clear();
-      this.queued = false;
+      this.queued = undefined;
       this.remainder = 0;
       this.cursor = undefined;
       this.attack = undefined;
@@ -320,6 +330,10 @@ class Isles extends Phaser.Scene {
       this.state = fresh(this.state.stamps);
       this.combat = freshCombat();
       this.street = createStreet(streetRoutes);
+      for (const sprite of this.cars) sprite.destroy();
+      this.cars.length = 0;
+      for (const view of this.residents.values()) view.destroy();
+      this.residents.clear();
       this.tipRemaining = 0;
       this.remainder = 0;
       this.close();
@@ -331,18 +345,19 @@ class Isles extends Phaser.Scene {
     )) {
       const key = btn.dataset.key!;
       const activate = () => {
-        if (key === 'KeyE') use();
+        if (key === 'KeyE') this.queued = 'use';
+        else if (key === 'KeyF') this.queued = 'vehicle';
         else if (key === 'Gear')
           this.combat.weapon =
             gear[(gear.indexOf(this.combat.weapon) + 1) % gear.length]!;
-        else if (key === 'KeyF') this.attack = {};
+        else if (key === 'KeyG') this.attack = {};
         this.wake();
       };
       btn.onclick = (e) => {
         if (
           !this.open &&
           e.detail === 0 &&
-          ['KeyE', 'KeyF', 'Gear'].includes(key)
+          ['KeyE', 'KeyF', 'KeyG', 'Gear'].includes(key)
         )
           activate();
       };
@@ -351,7 +366,7 @@ class Isles extends Phaser.Scene {
         e.preventDefault();
         btn.setPointerCapture(e.pointerId);
         this.cursor = undefined;
-        if (key !== 'Gear' && key !== 'KeyE') keys.add(key);
+        if (!['Gear', 'KeyE', 'KeyF'].includes(key)) keys.add(key);
         activate();
       };
       btn.onpointerup =
@@ -394,7 +409,7 @@ class Isles extends Phaser.Scene {
     this.open = false;
     el('modal').hidden = true;
     keys.clear();
-    this.queued = false;
+    this.queued = undefined;
     el('game').focus({ preventScroll: true });
     this.wake();
   }
@@ -410,19 +425,19 @@ class Isles extends Phaser.Scene {
       'aria-label',
       'Rattlechain Isles. Walk with WASD or arrows. ' +
         tip +
-        ' E to interact; Escape for the Field Guide.',
+        ' F to enter or exit vehicles, E for field notes or the garage, G to attack; Escape for the Field Guide.',
     );
     el('dialog-body').textContent =
-      'Walk with WASD or arrows. Press E near Sunday Best to get in. ' +
+      'Walk with WASD or arrows. Press F beside any vehicle to get in. Taking an occupied vehicle pulls its driver out; they may fight, chase or flee. ' +
       tip +
-      ' Stop and press E to get out. On foot: Shift to run, 1 fists, 2 club, 3 pistol. F attacks ahead; click or tap to aim and attack. Use Gear on touchscreens. Visit marked places to collect field notes.';
+      ' Stop and press F to get out. On foot: Shift to run, 1 fists, 2 club, 3 pistol. G attacks ahead; click or tap to aim and attack. Use Gear on touchscreens. Press E at marked places for field notes or the garage.';
   }
   dialog() {
     this.open = true;
     this.cursor = undefined;
     this.attack = undefined;
     keys.clear();
-    this.queued = false;
+    this.queued = undefined;
     this.remainder = 0;
     el('field-notes').textContent = sights
       .map((b) => (this.state.stamps.includes(b.id) ? '✓ ' : '◇ ') + b.name)
@@ -441,10 +456,16 @@ class Isles extends Phaser.Scene {
     if (this.open || document.hidden) return;
     const s = this.state;
     if (this.queued) {
-      this.queued = false;
+      const action = this.queued;
+      this.queued = undefined;
       const wasDriving = s.driving;
       const n = s.stamps.length;
-      if (this.combat.player.hp > 0 && interact(s, this.occupied)) {
+      if (
+        this.combat.player.hp > 0 &&
+        (action === 'vehicle'
+          ? toggleVehicle(s, this)
+          : interact(s, this.occupied))
+      ) {
         this.cursor = undefined;
         this.attack = undefined;
       }
@@ -478,10 +499,11 @@ class Isles extends Phaser.Scene {
         s,
         this.street.people,
         {
-          attack: !s.driving && (!!this.attack || held('KeyF')),
+          attack: !s.driving && (!!this.attack || held('KeyG')),
           aim: this.attack?.aim,
         },
         fixed,
+        this.combatGround,
       );
       this.attack = undefined;
       stepStreet(this.street, fixed, s, this.busy, this.cameras.main.worldView);
@@ -511,7 +533,7 @@ class Isles extends Phaser.Scene {
       i.x ||
       i.y ||
       s.car.v ||
-      held('KeyF') ||
+      held('KeyG') ||
       !this.combat.player.hp ||
       this.combat.residents.size
         ? 0
@@ -535,14 +557,27 @@ class Isles extends Phaser.Scene {
     const s = this.state,
       p = s.driving ? s.car : s.person,
       t = s.driving ? undefined : s.car,
-      use = this.combat.player.hp > 0 ? prompt(s, this.occupied) : '';
+      canAct = this.combat.player.hp > 0,
+      use = canAct ? prompt(s, this.occupied) : '',
+      vehicle = canAct ? vehiclePrompt(s, this.street) : '';
     const touch = el('touch');
     if (touch.classList.contains('in-car') !== s.driving)
       touch.classList.toggle('in-car', s.driving);
-    this.car
-      .setPosition(s.car.x, s.car.y)
-      .setFrame(carFrame(s.car.a))
-      .setDepth(s.car.y);
+    el('touch-use').hidden = !use;
+    for (const [i, car] of s.cars.entries()) {
+      const sprite =
+        this.cars[i] ??
+        (this.cars[i] = this.add.image(
+          0,
+          0,
+          car.kind === 'coupe' ? 'coupe' : 'traffic:' + car.kind,
+          0,
+        ));
+      sprite
+        .setPosition(car.x, car.y)
+        .setFrame(carFrame(car.a))
+        .setDepth(car.y);
+    }
     const playerPose = combatPose(this.combat);
     if (s.driving) this.person.hide();
     else
@@ -556,6 +591,8 @@ class Isles extends Phaser.Scene {
     const viewport = this.cameras.main.worldView;
     this.traffic.draw(this.street, viewport);
     const foreground: Point[] = [];
+    for (const car of s.cars)
+      if (inStreetView(car, viewport)) foreground.push(car);
     for (const p of this.street.people) {
       let view = this.residents.get(p.id);
       if (!inStreetView(p, viewport)) {
@@ -586,7 +623,6 @@ class Isles extends Phaser.Scene {
     let count = 0;
     for (const b of scenery) {
       if (
-        !covers(b, s.car, 24, 28) &&
         (s.driving || !covers(b, s.person, 6, 30)) &&
         !foreground.some((a) => covers(b, a, 25, 32))
       )
@@ -607,9 +643,14 @@ class Isles extends Phaser.Scene {
     for (let n = count; n < this.occluders.length; n++)
       this.occluders[n].setVisible(false);
     this.label.setVisible(false);
-    if (use) {
+    if (vehicle || use) {
       this.label
-        .setText('E  ' + use.toUpperCase())
+        .setText(
+          [vehicle && 'F  ' + vehicle, use && 'E  ' + use]
+            .filter(Boolean)
+            .join('\n')
+            .toUpperCase(),
+        )
         .setPosition(p.x, p.y - 39)
         .setVisible(true);
     }
@@ -629,7 +670,7 @@ class Isles extends Phaser.Scene {
     setText(
       hud.mode,
       s.driving
-        ? 'SUNDAY BEST'
+        ? carName(s.car.kind).toUpperCase()
         : 'ON FOOT · ' + this.combat.weapon.toUpperCase(),
     );
     setText(hud.unit, s.driving ? 'MPH' : 'HP');
@@ -643,7 +684,12 @@ class Isles extends Phaser.Scene {
     );
     setText(
       hud.range,
-      t ? 'COUPE / ' + Math.round(dist(p, t) / 4) + ' YD' : 'FREE ROAM',
+      t
+        ? carName(t.kind).toUpperCase() +
+            ' / ' +
+            Math.round(dist(p, t) / 4) +
+            ' YD'
+        : 'FREE ROAM',
     );
     const angle = s.driving ? s.car.a : s.facing;
     const chartKey = [

@@ -9,11 +9,14 @@ import {
   type Point,
 } from './world.ts';
 import type { Stamp } from './exploration.ts';
+import { vehicleOccupies, type TrafficKind } from './street.ts';
 export type Car = Point & { a: number; v: number };
+export type IslandCar = Car & { id: string; kind: 'coupe' | TrafficKind };
 export type State = {
   person: Point;
   facing: number;
-  car: Car;
+  car: IslandCar;
+  cars: IslandCar[];
   driving: boolean;
   stamps: Stamp[];
   note: string;
@@ -30,19 +33,33 @@ export type Input = {
   run?: boolean;
 };
 type Occupied = (p: Point, radius: number) => boolean;
-export const fresh = (stamps: Stamp[] = []): State => ({
-  person: { ...start },
-  facing: 0,
-  car: {
+export function fresh(stamps: Stamp[] = []): State {
+  const coupe: IslandCar = {
     ...pickup,
     a: 0,
     v: 0,
-  },
-  driving: false,
-  stamps: [...stamps],
-  note: '',
-  mileage: 0,
-});
+    id: 'sunday-best',
+    kind: 'coupe',
+  };
+  return {
+    person: { ...start },
+    facing: 0,
+    car: coupe,
+    cars: [coupe],
+    driving: false,
+    stamps: [...stamps],
+    note: '',
+    mileage: 0,
+  };
+}
+export const carName = (kind: IslandCar['kind']) =>
+  kind === 'coupe' ? 'Sunday Best' : kind[0].toUpperCase() + kind.slice(1);
+export const parkedOccupies = (
+  s: State,
+  p: Point,
+  r: number,
+  except?: IslandCar,
+) => s.cars.some((car) => car !== except && vehicleOccupies(car, car.a, p, r));
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export function fits(c: Car, occupied?: Occupied) {
   return [-11, 0, 11].every((d) => {
@@ -50,8 +67,12 @@ export function fits(c: Car, occupied?: Occupied) {
     return walkable(p, 7, false) && !occupied?.(p, 7);
   });
 }
-function exitPosition(c: Car, occupied?: Occupied) {
-  for (const off of [-Math.PI / 2, Math.PI / 2, Math.PI, 0]) {
+export function exitPosition(c: Car, occupied?: Occupied, from?: Point) {
+  const side =
+    from && (from.y - c.y) * Math.cos(c.a) - (from.x - c.x) * Math.sin(c.a) > 0
+      ? Math.PI / 2
+      : -Math.PI / 2;
+  for (const off of [side, -side, Math.PI, 0]) {
     const d = Math.abs(Math.cos(off)) > 0.8 ? 34 : 24;
     const p = {
       x: c.x + Math.cos(c.a + off) * d,
@@ -62,12 +83,17 @@ function exitPosition(c: Car, occupied?: Occupied) {
 }
 const garage = (s: State) => !s.driving && dist(s.person, ledger) < 34;
 const parkedInBay = () => ({ ...dropCenter, v: 0, a: 0 });
+const bayClear = (s: State, occupied?: Occupied) =>
+  fits(
+    parkedInBay(),
+    (p, r) => parkedOccupies(s, p, r, s.cars[0]) || !!occupied?.(p, r),
+  );
 export function objective(s: State, occupied?: Occupied) {
-  if (garage(s) && !fits(parkedInBay(), occupied))
+  if (garage(s) && !bayClear(s, occupied))
     return 'The garage bay is blocked. Wait for traffic to clear.';
   return s.driving
-    ? 'Open roads. Stop and press E to get out.'
-    : 'Explore on foot or press E beside the coupe to drive.';
+    ? 'Open roads. Stop and press F to get out.'
+    : 'Explore on foot or press F beside any vehicle to drive.';
 }
 const nearbySight = (s: State) =>
   Math.abs(s.car.v) <= 19
@@ -76,11 +102,8 @@ const nearbySight = (s: State) =>
 export function prompt(s: State, occupied?: Occupied) {
   const site = nearbySight(s);
   if (site && !s.stamps.includes(site.id)) return 'Read field note';
-  if (garage(s))
-    return fits(parkedInBay(), occupied) ? 'Call car to the bay' : '';
-  if (!s.driving) return dist(s.person, s.car) < 43 ? 'Enter Sunday Best' : '';
-  if (Math.abs(s.car.v) > 19) return '';
-  return 'Exit vehicle';
+  if (garage(s)) return bayClear(s, occupied) ? 'Call car to the bay' : '';
+  return '';
 }
 export function interact(s: State, occupied?: Occupied): boolean {
   if (!prompt(s, occupied)) return false;
@@ -91,21 +114,12 @@ export function interact(s: State, occupied?: Occupied): boolean {
     return true;
   }
   if (garage(s)) {
+    s.car = s.cars[0];
     Object.assign(s.car, parkedInBay());
     s.note = 'Gullwing Garage — Sunday Best is waiting in the striped bay.';
     return true;
   }
-  if (s.driving) {
-    const p = exitPosition(s.car, occupied);
-    if (!p) return false;
-    s.car.v = 0;
-    s.person = p;
-    s.facing = s.car.a;
-    s.driving = false;
-  } else {
-    s.driving = true;
-  }
-  return true;
+  return false;
 }
 const brakeRate = 450;
 const aimRadius = 12;
@@ -149,8 +163,10 @@ function turnToward(
   if (fits({ ...c, a }, occupied)) c.a = a;
   return error;
 }
-export function step(s: State, i: Input, dt: number, occupied?: Occupied) {
+export function step(s: State, i: Input, dt: number, traffic?: Occupied) {
   if (dt <= 0) return;
+  const occupied = (p: Point, r: number) =>
+    !!traffic?.(p, r) || parkedOccupies(s, p, r, s.driving ? s.car : undefined);
   if (!s.driving) {
     if (!i.x && !i.y) return;
     const len = Math.hypot(i.x, i.y),
@@ -158,8 +174,7 @@ export function step(s: State, i: Input, dt: number, occupied?: Occupied) {
       speed = i.run ? 166 : 113;
     const x = s.person.x + (speed * dt * i.x) / len,
       y = s.person.y + (speed * dt * i.y) / len;
-    const clear = (p: Point) =>
-      walkable(p, 6) && dist(p, s.car) > 17 && !occupied?.(p, 6);
+    const clear = (p: Point) => walkable(p, 6) && !occupied(p, 6);
     if (clear({ x, y: s.person.y })) s.person.x = x;
     if (clear({ x: s.person.x, y })) s.person.y = y;
     s.facing = a;

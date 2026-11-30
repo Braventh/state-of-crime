@@ -337,6 +337,8 @@ button[data-key] {
 .actions {
   display: flex;
   align-items: flex-end;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 5px;
 }
 .dpad {
@@ -361,7 +363,7 @@ button[data-key] {
   min-width: 44px;
 }
 #touch.in-car [data-key='Gear'],
-#touch.in-car [data-key='KeyF'],
+#touch.in-car [data-key='KeyG'],
 #touch:not(.in-car) [data-key='Space'] {
   display: none;
 }

@@ -14,8 +14,12 @@ type Fighter = {
   motion?: Motion;
   strike?: { weapon: Weapon; facing: number; at: number };
 };
-type Reaction = 'fight' | 'flee';
-type Engaged = Fighter & { reaction: Reaction; until: number };
+type Reaction = 'fight' | 'flee' | 'chase';
+type Engaged = Fighter & {
+  reaction: Reaction;
+  until: number;
+  displaced?: boolean;
+};
 export type CombatPerson = Point & {
   id: string;
   facing: number;
@@ -23,7 +27,12 @@ export type CombatPerson = Point & {
   role: 'officer' | 'civilian';
   temperament: Reaction;
 };
-type Player = { person: Point; driving: boolean; facing: number };
+type Player = {
+  person: Point;
+  car: Point & { a: number; v: number };
+  driving: boolean;
+  facing: number;
+};
 type Controls = { attack: boolean; aim?: Point };
 type Ground = { cover: readonly Box[]; canStand: (p: Point) => boolean };
 const ground: Ground = { cover: buildings, canStand: (p) => walkable(p, 5) };
@@ -160,9 +169,41 @@ function engage(c: Combat, npc: CombatPerson, reaction: Reaction) {
   }
   if (f.hp > 0) {
     f.reaction = reaction;
-    f.until = c.time + (reaction === 'fight' ? 8 : 3);
+    f.until = c.time + (reaction === 'flee' ? 3 : 8);
   }
   return f;
+}
+export function displaceDriver(
+  c: Combat,
+  vehicle: { id: string; kind: string },
+  at: Point,
+  car: Point,
+) {
+  let hash = 0;
+  for (const letter of vehicle.id)
+    hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
+  const officer = vehicle.kind === 'patrol';
+  const reaction = officer
+    ? 'fight'
+    : (['flee', 'chase', 'fight'] as const)[hash % 3];
+  const driver: CombatPerson = {
+    id: 'driver:' + vehicle.id,
+    ...at,
+    speed: 0,
+    facing: direction(at, car),
+    role: officer ? 'officer' : 'civilian',
+    temperament: reaction === 'fight' ? 'fight' : 'flee',
+  };
+  const f = engage(c, driver, reaction);
+  f.displaced = true;
+  pose(f, 'hurt', driver.facing, c.time, 0.24);
+  const line =
+    reaction === 'fight'
+      ? 'The driver fights back!'
+      : reaction === 'chase'
+        ? 'The driver gives chase!'
+        : 'The driver runs away!';
+  return { driver, line };
 }
 function wound(
   c: Combat,
@@ -270,30 +311,40 @@ function stepResident(
     if (c.time >= f.motion!.end) c.residents.delete(npc.id);
     return;
   }
-  const d = distance(s.person, npc);
-  if (s.driving || !c.player.hp || c.time >= f.until || d > 270) {
+  if ((s.driving && !f.displaced) || !c.player.hp || c.time >= f.until) {
+    c.residents.delete(npc.id);
+    return;
+  }
+  let target = s.person;
+  if (s.driving) {
+    const { x, y, a } = s.car;
+    const projection = (npc.x - x) * Math.cos(a) + (npc.y - y) * Math.sin(a);
+    target = along(s.car, a, Math.max(-11, Math.min(11, projection)));
+  }
+  if (distance(target, npc) > 270) {
     c.residents.delete(npc.id);
     return;
   }
   if (f.strike && c.time >= f.strike.at) {
     if (
       c.time >= c.player.safeUntil &&
-      inArc(npc, f.strike.facing, s.person, moves.fists.reach, map.cover)
+      inArc(npc, f.strike.facing, target, moves.fists.reach, map.cover)
     ) {
-      wound(c, c.player, 15, s.person, s.facing, 2);
+      wound(c, c.player, 15, target, s.facing, 2);
+      if (s.driving && !c.player.hp) s.car.v = 0;
       c.player.safeUntil = c.time + 0.64;
     }
     f.strike = undefined;
   }
   if (f.motion && c.time < f.motion.end) return;
-  const facing = direction(npc, s.person);
+  const facing = direction(npc, target);
   if (f.reaction === 'flee') {
     moveResident(npc, facing + Math.PI, 99, dt, map);
-  } else if (!inArc(npc, facing, s.person, 22, map.cover)) {
+  } else if (!inArc(npc, facing, target, 22, map.cover)) {
     moveResident(npc, facing, 84, dt, map);
   } else {
     npc.facing = facing;
-    if (c.time < f.readyAt) return;
+    if (f.reaction === 'chase' || c.time < f.readyAt) return;
     // A defender commits to a direction; walking away before contact dodges it.
     pose(f, 'punch', facing, c.time, 0.5);
     f.strike = { at: c.time + 0.22, weapon: 'fists', facing };

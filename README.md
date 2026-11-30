@@ -9,9 +9,12 @@
 | Brake                                                              | Space                                 |
 | Run on foot                                                        | Hold Shift while moving               |
 | Equip fists, club or pistol                                        | 1 / 2 / 3, or touch Gear              |
-| Attack ahead, or aim at a spot                                     | F / Attack, or click / tap the scene  |
-| Enter or leave a stopped car, read a field note, or use the garage | E                                     |
+| Attack ahead, or aim at a spot                                     | G / Attack, or click / tap the scene  |
+| Enter any nearby vehicle; stop to get back out                     | F / Vehicle                           |
+| Read a field note or use the garage                                | E / Use                               |
 | Pause and open the island chart                                    | Escape / Field Guide                  |
+
+Taking an occupied vehicle pulls its driver out. Some fight back, some chase, and others flee. Empty vehicles stay where you park them until you return to Pelican.
 
 Turns are tighter at low speed and wider at high speed. The default needs no mouse. Optional **Cursor steering** in the Field Guide uses W/Up to drive toward the pointer, S/Down to brake and reverse, and A/D for manual steering. The preference is remembered on this browser.
 

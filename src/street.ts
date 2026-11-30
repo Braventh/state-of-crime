@@ -38,7 +38,11 @@ export type Street = {
   vehicles: StreetVehicle[];
   crossings: Crossing[];
 };
-type Player = { person: Point; car: Point & { a: number }; driving: boolean };
+type Player = {
+  person: Point;
+  car: Point & { a: number; v?: number };
+  driving: boolean;
+};
 export type Viewport = Point & { width: number; height: number };
 export function inStreetView(p: Point, view: Viewport, pad = 40) {
   return (
@@ -303,10 +307,52 @@ function walk(
   }
 }
 
+function turn(angle: number, heading: number, move: number) {
+  const diff = Math.atan2(Math.sin(heading - angle), Math.cos(heading - angle));
+  return angle + Math.sign(diff) * Math.min(Math.abs(diff), move * 0.14);
+}
+
+// Use the same three circles as the player's fit check. Reserve the
+// driver's exit ahead of the hood, but let crossing traffic already
+// inside that space continue out instead of stopping beside the hood.
+function playerRoom(car: StreetVehicle, player: Player) {
+  const p = player.car;
+  if (Math.abs(car.x - p.x) > 160 || Math.abs(car.y - p.y) > 160)
+    return Infinity;
+  const cs = Math.cos(p.a),
+    sn = Math.sin(p.a);
+  const at = (pose: Pose, d: number) =>
+    vehicleDistance(p.x + cs * d, p.y + sn * d, pose, pose.facing);
+  const footprint = (pose: Pose) =>
+    Math.min(at(pose, -11), at(pose, 0), at(pose, 11));
+  function blocksExit(pose: Pose) {
+    for (let d = 25; d <= 100; d += 15) if (at(pose, d) < 16 ** 2) return true;
+    return false;
+  }
+  let gap = footprint(car);
+  const across = Math.abs((car.x - p.x) * sn - (car.y - p.y) * cs);
+  const reserve =
+    player.driving &&
+    (p.v ?? 0) > 0 &&
+    across > 16 + 15 * Math.abs(Math.sin(p.a - car.facing)) &&
+    gap > 16 ** 2;
+  const pose = { x: car.x, y: car.y, facing: car.facing };
+  const stride = 4;
+  for (let d = stride; d <= 96; d += stride) {
+    const heading = sample(car.path, (car.along + d) % car.path.length, pose);
+    pose.facing = turn(pose.facing, heading, stride);
+    const next = footprint(pose);
+    if ((next < 15.5 ** 2 && next < gap) || (reserve && blocksExit(pose)))
+      return d - stride;
+    gap = next;
+  }
+  return Infinity;
+}
+
 function freeRoad(car: StreetVehicle, player: Player, street: Street) {
   const dx = Math.cos(car.facing),
     dy = Math.sin(car.facing);
-  let room = Infinity;
+  let room = playerRoom(car, player);
   function yieldTo(p: Point, angle?: number) {
     const x = p.x - car.x,
       y = p.y - car.y;
@@ -321,7 +367,7 @@ function freeRoad(car: StreetVehicle, player: Player, street: Street) {
     const length = angle === undefined ? 5 : 21 * long + 8 * cross;
     room = Math.min(room, Math.max(0, ahead - 25 - length));
   }
-  yieldTo(player.car, player.car.a);
+  if (!player.driving) yieldTo(player.car, player.car.a);
   if (!player.driving) yieldTo(player.person);
   for (const person of street.people) yieldTo(person);
   return room;
@@ -536,11 +582,7 @@ export function stepStreet(
     const { x, y, facing, along } = car;
     car.along = (car.along + move) % car.path.length;
     const heading = place(car);
-    const diff = Math.atan2(
-      Math.sin(heading - car.facing),
-      Math.cos(heading - car.facing),
-    );
-    car.facing += Math.sign(diff) * Math.min(Math.abs(diff), move * 0.14);
+    car.facing = turn(car.facing, heading, move);
     if (!view || inStreetView(car, view, 180)) {
       for (const other of street.vehicles) {
         if (other === car || other.room > 0.01 || !nearBody(car, other))

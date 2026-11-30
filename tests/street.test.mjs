@@ -245,6 +245,35 @@ test('turning cars yield when a stopped vehicle overhangs the bend', () => {
   assert.ok(a.y > 75, 'turn resumes once the tail clears the lane');
 });
 
+test('cross traffic leaves the moving player room to enter a turn', () => {
+  for (const x of [20, 40, 45, 55, 65]) {
+    const s = createStreet({
+      walks: [],
+      lanes: [pts([300, 0], [-300, 0], [-300, -180], [300, -180])],
+    });
+    const car = s.vehicles[0];
+    s.vehicles = [car];
+    Object.assign(car, { x, y: 0, along: 300 - x, facing: Math.PI, speed: 65 });
+    const actor = {
+      ...player,
+      driving: true,
+      car: { x: 0, y: 100, a: -Math.PI / 2, v: 120 },
+    };
+    for (let frame = 0; frame < 160 && actor.car.y > 20; frame++) {
+      const y = actor.car.y - 2;
+      if ([-11, 0, 11].every((d) => !trafficOccupies(s, { x: 0, y: y + d }, 7)))
+        actor.car.y = y;
+      tick(s, 1, actor);
+    }
+    assert.equal(actor.car.y, 20, 'player should reach their eastbound turn');
+    // The player has stopped short of cross traffic; its lane must reopen.
+    actor.car.v = 0;
+    actor.car.a = 0;
+    tick(s, 120, actor);
+    assert.ok(car.x < -30, 'a parked driver must not keep the exit reserved');
+  }
+});
+
 test('distant traffic keeps circulating towards the camera without creating sprites', () => {
   const s = createStreet(routes),
     car = s.vehicles[0],

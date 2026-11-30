@@ -22,6 +22,7 @@ import {
   sights,
   bridges,
 } from '../src/world.ts';
+import { toggleVehicle, vehiclePrompt } from '../src/vehicles.ts';
 import { loadNotes, storeNotes } from '../src/exploration.ts';
 
 const idle = { x: 0, y: 0, brake: false };
@@ -47,8 +48,8 @@ function walkTo(s, p, near = 3) {
 }
 function collect() {
   const s = fresh();
-  assert.equal(prompt(s), 'Enter Sunday Best');
-  assert.ok(interact(s));
+  assert.equal(vehiclePrompt(s), 'Enter Sunday Best');
+  assert.ok(toggleVehicle(s));
   assert.ok(s.driving);
   return s;
 }
@@ -97,10 +98,10 @@ for (const y of spans) {
         dropCenter,
       ])
         driveTo(s, p, cursor);
-      assert.equal(interact(s), false, 'cannot exit a moving car');
+      assert.equal(toggleVehicle(s), false, 'cannot exit a moving car');
       for (let i = 0; i < 60; i++) tick(s, { ...idle, brake: true });
-      assert.equal(prompt(s), 'Exit vehicle');
-      assert.ok(interact(s));
+      assert.equal(vehiclePrompt(s), 'Exit vehicle');
+      assert.ok(toggleVehicle(s));
       assert.equal(s.driving, false);
       assert.ok(walkable(s.person, 6));
     });
@@ -155,10 +156,10 @@ test('reverse backs away from the cursor; Space stops with the cursor active', (
 test('the yard bay and office are ordinary free-roam stops', () => {
   const s = collect();
   Object.assign(s.car, dropCenter, { v: 30 });
-  assert.equal(prompt(s), '');
+  assert.equal(vehiclePrompt(s), '');
   s.car.v = 0;
-  assert.equal(prompt(s), 'Exit vehicle');
-  assert.ok(interact(s));
+  assert.equal(vehiclePrompt(s), 'Exit vehicle');
+  assert.ok(toggleVehicle(s));
   Object.assign(s.person, ledger);
   assert.equal(prompt(s), 'Call car to the bay');
   assert.ok(interact(s));
@@ -378,7 +379,7 @@ test('every old chapter stage and backup opens in free roam, preserving notes on
       };
       const s = fresh(loadNotes(storage));
       assert.deepEqual(s, fresh(['ice']));
-      assert.equal(prompt(s), 'Enter Sunday Best');
+      assert.equal(vehiclePrompt(s), 'Enter Sunday Best');
       assert.equal('stage' in s, false);
       assert.ok(walkable(s.person, 6) && fits(s.car));
       storeNotes(storage, ['ferry']);
@@ -395,7 +396,7 @@ test('absent or damaged storage is not a blocker to free roam', () => {
   ]) {
     const s = fresh(loadNotes({ getItem: () => raw }));
     assert.deepEqual(s.stamps, []);
-    assert.equal(prompt(s), 'Enter Sunday Best');
+    assert.equal(vehiclePrompt(s), 'Enter Sunday Best');
   }
 });
 test('an invalid legacy stage does not mask field notes in its valid backup', () => {

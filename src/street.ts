@@ -1,4 +1,5 @@
 import type { Point } from './world.ts';
+import type { CombatPerson } from './combat.ts';
 
 export type StreetRoutes = {
   lanes: readonly (readonly Point[])[];
@@ -42,13 +43,14 @@ export type StreetVehicle = Walker & {
 };
 type Crossing = Point & { queue: StreetVehicle[]; holder?: StreetVehicle };
 export type Street = {
-  people: StreetPerson[];
+  people: (StreetPerson | CombatPerson)[];
   vehicles: StreetVehicle[];
   crossings: Crossing[];
 };
 type Player = {
   person: Point;
   car: Point & { a: number; v?: number };
+  cars?: readonly (Point & { a: number })[];
   driving: boolean;
 };
 export type Viewport = Point & { width: number; height: number };
@@ -242,6 +244,7 @@ function stepBlocked(
   }
   return (
     hits(player.car, player.car.a) ||
+    player.cars?.some((car) => car !== player.car && hits(car, car.a)) ||
     street.vehicles.some((car) => hits(car, car.facing))
   );
 }
@@ -322,8 +325,7 @@ function turn(angle: number, heading: number, move: number) {
 // Use the same three circles as the player's fit check. Reserve the
 // driver's exit ahead of the hood, but let crossing traffic already
 // inside that space continue out instead of stopping beside the hood.
-function playerRoom(car: StreetVehicle, player: Player) {
-  const p = player.car;
+function playerRoom(car: StreetVehicle, p: Player['car'], driving: boolean) {
   if (Math.abs(car.x - p.x) > 160 || Math.abs(car.y - p.y) > 160)
     return Infinity;
   const cs = Math.cos(p.a),
@@ -339,7 +341,7 @@ function playerRoom(car: StreetVehicle, player: Player) {
   let gap = footprint(car);
   const across = Math.abs((car.x - p.x) * sn - (car.y - p.y) * cs);
   const reserve =
-    player.driving &&
+    driving &&
     (p.v ?? 0) > 0 &&
     across > 16 + 15 * Math.abs(Math.sin(p.a - car.facing)) &&
     gap > 16 ** 2;
@@ -359,7 +361,7 @@ function playerRoom(car: StreetVehicle, player: Player) {
 function freeRoad(car: StreetVehicle, player: Player, street: Street) {
   const dx = Math.cos(car.facing),
     dy = Math.sin(car.facing);
-  let room = playerRoom(car, player);
+  let room = playerRoom(car, player.car, player.driving);
   function yieldTo(p: Point, angle?: number) {
     const x = p.x - car.x,
       y = p.y - car.y;
@@ -375,6 +377,11 @@ function freeRoad(car: StreetVehicle, player: Player, street: Street) {
     room = Math.min(room, Math.max(0, ahead - 25 - length));
   }
   if (!player.driving) yieldTo(player.car, player.car.a);
+  for (const parked of player.cars ?? []) {
+    if (parked === player.car) continue;
+    yieldTo(parked, parked.a);
+    room = Math.min(room, playerRoom(car, parked, false));
+  }
   if (!player.driving) yieldTo(player.person);
   for (const person of street.people) yieldTo(person);
   return room;
@@ -538,13 +545,26 @@ function runCrossing(
 
 // For player movement: test on-foot clearance, or the same front/middle/
 // rear circles used by the player's vehicle fit check.
-export function trafficOccupies(street: Street, p: Point, radius: number) {
-  return street.vehicles.some((car) => {
-    const x = p.x - car.x,
-      y = p.y - car.y;
-    if (Math.abs(x) > 24 + radius || Math.abs(y) > 24 + radius) return false;
-    return vehicleDistance(p.x, p.y, car, car.facing) < (8 + radius) ** 2;
-  });
+export function vehicleOccupies(
+  car: Point,
+  angle: number,
+  p: Point,
+  radius: number,
+) {
+  const x = p.x - car.x,
+    y = p.y - car.y;
+  if (Math.abs(x) > 24 + radius || Math.abs(y) > 24 + radius) return false;
+  return vehicleDistance(p.x, p.y, car, angle) < (8 + radius) ** 2;
+}
+export function trafficOccupies(
+  street: Street,
+  p: Point,
+  radius: number,
+  except?: StreetVehicle,
+) {
+  return street.vehicles.some(
+    (car) => car !== except && vehicleOccupies(car, car.facing, p, radius),
+  );
 }
 
 const neverBusy = () => false;
@@ -576,8 +596,16 @@ export function stepStreet(
   view?: Viewport,
 ) {
   if (!(dt > 0)) return;
-  for (const person of street.people) {
+  for (let n = street.people.length - 1; n >= 0; n--) {
+    const person = street.people[n];
     const near = !view || inStreetView(person, view, 180);
+    if (!('path' in person)) {
+      if (!isBusy(person.id)) {
+        person.speed = 0;
+        if (!near) street.people.splice(n, 1);
+      }
+      continue;
+    }
     walk(person, dt, isBusy(person.id), player, near ? street : undefined);
   }
   for (const car of street.vehicles) {

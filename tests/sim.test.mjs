@@ -282,6 +282,16 @@ test('an ordinary 135° screen turn keeps its momentum', () => {
   tick(s, { ...idle, x: -1, y: 1 });
   assert.ok(s.car.v > 160 && s.car.a > 0);
 });
+test('a tight U-turn beside a lot block keeps rolling until it can clear the block', () => {
+  const s = collect();
+  const block = lotBlocks[0];
+  Object.assign(s.car, { x: block.x - 11, y: block.y - 17, a: Math.PI, v: 150 });
+  for (let n = 0; n < 90; n++) {
+    tick(s, { ...idle, x: 1 });
+    assert.ok(fits(s.car));
+  }
+  assert.ok(s.car.x > block.x && s.car.v > 0 && Math.cos(s.car.a) > 0.999);
+});
 test('turning is gradual and slower at speed; default ignores a pointer on the hood', () => {
   const slow = collect(),
     fast = collect();

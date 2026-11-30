@@ -245,6 +245,28 @@ test('turning cars yield when a stopped vehicle overhangs the bend', () => {
   assert.ok(a.y > 75, 'turn resumes once the tail clears the lane');
 });
 
+test('a car clears the bend beside a stopped coupe without swinging its tail early', () => {
+  const s = createStreet({
+    walks: [],
+    lanes: [pts([0, 0], [100, 0], [100, 200], [0, 200])],
+  });
+  const car = s.vehicles[0];
+  s.vehicles = [car];
+  Object.assign(car, { x: 97, y: 0, along: 97, facing: 0 });
+  const actor = {
+    ...player,
+    driving: true,
+    car: { x: 64, y: -16, a: 0, v: 0 },
+  };
+  for (let frame = 0; frame < 120; frame++) {
+    tick(s, 1, actor);
+    assert.ok(
+      [-11, 0, 11].every((d) => !trafficOccupies(s, { x: 64 + d, y: -16 }, 7)),
+    );
+  }
+  assert.ok(car.y > 60, 'driver should clear the bend past the parked coupe');
+});
+
 test('cross traffic leaves the moving player room to enter a turn', () => {
   for (const x of [20, 40, 45, 55, 65]) {
     const s = createStreet({

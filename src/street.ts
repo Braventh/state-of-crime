@@ -70,11 +70,13 @@ function compile(points: readonly Point[], closed: boolean): Path {
   return { legs, length };
 }
 
-function sample(path: Path, along: number, out: Point) {
-  const { legs } = path;
+function legAt(legs: Leg[], along: number) {
   let i = legs.length - 1;
   while (along < legs[i].start) i--;
-  const leg = legs[i],
+  return i;
+}
+function sample(path: Path, along: number, out: Point) {
+  const leg = path.legs[legAt(path.legs, along)],
     d = along - leg.start;
   out.x = leg.x + leg.dx * d;
   out.y = leg.y + leg.dy * d;
@@ -312,6 +314,29 @@ function turn(angle: number, heading: number, move: number) {
   return angle + Math.sign(diff) * Math.min(Math.abs(diff), move * 0.14);
 }
 
+// Split strides at vertices so a four-pixel forecast and four one-pixel
+// moves swing the same amount of body around a corner.
+function advance(path: Path, along: number, move: number, pose: Pose) {
+  const { legs, length } = path;
+  let i = legAt(legs, along);
+  while (move > 0) {
+    const leg = legs[i],
+      end = legs[i + 1]?.start ?? length;
+    const stride = Math.min(move, end - along);
+    pose.facing = turn(pose.facing, leg.a, stride);
+    along += stride;
+    const d = along - leg.start;
+    pose.x = leg.x + leg.dx * d;
+    pose.y = leg.y + leg.dy * d;
+    move -= stride;
+    if (along >= end) {
+      i = (i + 1) % legs.length;
+      along = legs[i].start;
+    }
+  }
+  return along;
+}
+
 // Use the same three circles as the player's fit check. Reserve the
 // driver's exit ahead of the hood, but let crossing traffic already
 // inside that space continue out instead of stopping beside the hood.
@@ -338,9 +363,9 @@ function playerRoom(car: StreetVehicle, player: Player) {
     gap > 16 ** 2;
   const pose = { x: car.x, y: car.y, facing: car.facing };
   const stride = 4;
+  let along = car.along;
   for (let d = stride; d <= 96; d += stride) {
-    const heading = sample(car.path, (car.along + d) % car.path.length, pose);
-    pose.facing = turn(pose.facing, heading, stride);
+    along = advance(car.path, along, stride, pose);
     const next = footprint(pose);
     if ((next < 15.5 ** 2 && next < gap) || (reserve && blocksExit(pose)))
       return d - stride;
@@ -580,9 +605,7 @@ export function stepStreet(
     car.speed = move / dt;
     if (!move) continue;
     const { x, y, facing, along } = car;
-    car.along = (car.along + move) % car.path.length;
-    const heading = place(car);
-    car.facing = turn(car.facing, heading, move);
+    car.along = advance(car.path, along, move, car);
     if (!view || inStreetView(car, view, 180)) {
       for (const other of street.vehicles) {
         if (other === car || other.room > 0.01 || !nearBody(car, other))

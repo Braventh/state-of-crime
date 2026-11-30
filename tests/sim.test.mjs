@@ -11,7 +11,6 @@ import {
 } from '../src/sim.ts';
 import {
   dropCenter,
-  drop,
   westX,
   eastX,
   spans,
@@ -23,7 +22,7 @@ import {
   sights,
   bridges,
 } from '../src/world.ts';
-import { readProgress, saveProgress, stages } from '../src/chapter.ts';
+import { loadNotes, storeNotes } from '../src/exploration.ts';
 
 const idle = { x: 0, y: 0, brake: false };
 const tick = (s, i = idle) => step(s, i, 1 / 60);
@@ -48,13 +47,9 @@ function walkTo(s, p, near = 3) {
 }
 function collect() {
   const s = fresh();
-  assert.equal(prompt(s), 'Take release slip');
-  assert.ok(interact(s));
-  walkTo(s, { x: 1096, y: 561 });
-  walkTo(s, { x: 413, y: 561 });
   assert.equal(prompt(s), 'Enter Sunday Best');
   assert.ok(interact(s));
-  assert.equal(s.stage, 'delivery');
+  assert.ok(s.driving);
   return s;
 }
 
@@ -90,7 +85,7 @@ function driveTo(s, goal, cursor) {
 
 for (const y of spans) {
   for (const cursor of [false, true]) {
-    test(`bridge at ${y}: pickup and delivery with ${cursor ? 'cursor + Up' : 'screen directions'}`, () => {
+    test(`bridge at ${y}: free drive with ${cursor ? 'cursor + Up' : 'screen directions'}`, () => {
       const s = collect();
       for (const p of [
         { x: westX, y: 555 },
@@ -102,20 +97,12 @@ for (const y of spans) {
         dropCenter,
       ])
         driveTo(s, p, cursor);
-      assert.equal(interact(s), false, 'cannot hand over a moving car');
+      assert.equal(interact(s), false, 'cannot exit a moving car');
       for (let i = 0; i < 60; i++) tick(s, { ...idle, brake: true });
-      assert.equal(prompt(s), 'Deliver car');
+      assert.equal(prompt(s), 'Exit vehicle');
       assert.ok(interact(s));
-      assert.equal(s.stage, 'signoff');
       assert.equal(s.driving, false);
       assert.ok(walkable(s.person, 6));
-      walkTo(s, { x: 1399, y: s.person.y });
-      walkTo(s, ledger, 22);
-      assert.equal(prompt(s), 'Sign the yard ledger');
-      assert.ok(interact(s));
-      assert.equal(s.stage, 'done');
-      assert.ok(interact(s));
-      assert.equal(s.stage, 'done', 'garage recall does not reopen mission');
     });
   }
 }
@@ -165,32 +152,18 @@ test('reverse backs away from the cursor; Space stops with the cursor active', (
     tick(s, { ...idle, mode: 'cursor', y: -1, brake: true, aim });
   assert.equal(s.car.v, 0);
 });
-test('leaving the coupe before delivery keeps the job active', () => {
+test('the yard bay and office are ordinary free-roam stops', () => {
   const s = collect();
-  assert.equal(prompt(s), 'Exit vehicle');
-  assert.ok(interact(s));
-  assert.equal(s.stage, 'delivery');
-  assert.equal(s.driving, false);
-  assert.ok(walkable(s.person, 6));
-  assert.ok(interact(s));
-});
-test('edge, rolling and parked HUD instructions agree with the interaction', () => {
-  const s = collect();
-  Object.assign(s.car, { x: drop.x - 1, y: dropCenter.y, v: 0 });
-  assert.equal(objective(s), 'Move farther into the marked bay.');
-  assert.equal(prompt(s), 'Exit vehicle');
-  assert.ok(interact(s));
-  assert.equal(s.stage, 'delivery');
-  assert.ok(interact(s));
-  Object.assign(s.car, { x: drop.x + 2, v: 35 });
-  assert.equal(objective(s), 'Brake to a stop inside the marked bay.');
+  Object.assign(s.car, dropCenter, { v: 30 });
   assert.equal(prompt(s), '');
-  assert.equal(interact(s), false);
   s.car.v = 0;
-  assert.equal(objective(s), 'Press E to deliver Sunday Best.');
-  assert.equal(prompt(s), 'Deliver car');
+  assert.equal(prompt(s), 'Exit vehicle');
   assert.ok(interact(s));
-  assert.equal(s.stage, 'signoff');
+  Object.assign(s.person, ledger);
+  assert.equal(prompt(s), 'Call car to the bay');
+  assert.ok(interact(s));
+  assert.ok(!s.driving && s.car.x === dropCenter.x);
+  assert.doesNotMatch(objective(s), /mission|deliver|ledger/i);
 });
 test('foot and vehicle cannot drive through the service building or water', () => {
   const s = fresh();
@@ -214,30 +187,16 @@ test('four keys are joined by real crossings; Widow’s Walk is pedestrian only'
       assert.ok(walkable({ x, y }, 6), `Pedestrian exit at ${x},${y}`);
   }
 });
-test('chapter checkpoints restore valid actors and completion; notes count only once', () => {
-  const data = new Map();
-  const storage = {
-    setItem: (k, v) => data.set(k, v),
-    getItem: (k) => data.get(k),
-  };
-  for (const stage of stages) {
-    const s = fresh(stage);
-    saveProgress(storage, s);
-    const stored = readProgress(storage);
-    assert.equal(stored.stage, stage);
-    assert.ok(walkable(s.person, 6));
-    assert.ok(fits(s.car));
-  }
-  const s = fresh('done');
+test('optional field notes can be found without a story unlock', () => {
+  const s = fresh();
   for (const p of sights) {
     Object.assign(s.person, p);
     assert.equal(prompt(s), 'Read field note');
     assert.ok(interact(s));
     assert.equal(interact(s), false);
   }
-  saveProgress(storage, s);
   assert.deepEqual(
-    readProgress(storage).stamps,
+    s.stamps,
     sights.map((p) => p.id),
   );
 });
@@ -255,7 +214,7 @@ test('screen directions select eight absolute headings, at equal speed when alig
   for (const x of [-1, 0, 1])
     for (const y of [-1, 0, 1]) {
       if (!x && !y) continue;
-      const s = fresh('delivery');
+      const s = collect();
       const angle = Math.atan2(y, x);
       s.car.a = angle + Math.PI / 2;
       for (let n = 0; n < 34; n++) tick(s, { ...idle, x, y });
@@ -272,8 +231,8 @@ test('screen directions select eight absolute headings, at equal speed when alig
     }
 });
 test('turning is gradual and slower at speed; default ignores a pointer on the hood', () => {
-  const slow = fresh('delivery'),
-    fast = fresh('delivery');
+  const slow = collect(),
+    fast = collect();
   fast.car.v = 170;
   const straight = structuredClone(fast);
   tick(slow, { ...idle, y: -1 });
@@ -307,7 +266,7 @@ test('the coupe stops at the raised Pelican Service lot block at 27 mph', () => 
 });
 for (const x of [-1, 1])
   test(`back out of the Pelican wheel stops after a diagonal approach (x=${x})`, () => {
-    const s = fresh('delivery');
+    const s = collect();
     for (let n = 0; n < 180; n++) tick(s, { ...idle, x, y: -1 });
     assert.equal(s.car.v, 0);
     const stuck = { ...s.car };
@@ -324,7 +283,7 @@ for (const x of [-1, 1])
     );
   });
 test('a blocked turn waits for a stop; a new direction cancels the back-out', () => {
-  const s = fresh('delivery');
+  const s = collect();
   for (let n = 0; n < 180; n++) tick(s, { ...idle, x: -1, y: -1 });
   s.car.v = 1;
   const opposite = { ...idle, x: 1, y: 1 };
@@ -350,7 +309,7 @@ test('wheel stops, lot blocks and palm trunks are solid under their artwork', ()
 });
 
 test('Up steers north past the route sign instead of reversing into it', () => {
-  const s = fresh('delivery');
+  const s = collect();
   Object.assign(s.car, { x: 557, y: 548, a: (11 * Math.PI) / 12 });
   for (let n = 0; n < 90; n++) {
     tick(s, { ...idle, y: -1 });
@@ -360,7 +319,7 @@ test('Up steers north past the route sign instead of reversing into it', () => {
 });
 
 test('a clear U-turn at Widow’s Walk does not reverse into the route sign', () => {
-  const s = fresh('delivery');
+  const s = collect();
   Object.assign(s.car, { x: 705, y: 550 });
   for (let n = 0; n < 180; n++) tick(s, { ...idle, x: 1 });
   assert.equal(s.car.v, 0);
@@ -372,7 +331,7 @@ test('a clear U-turn at Widow’s Walk does not reverse into the route sign', ()
 });
 
 test('braking short of the wheel stops still leaves a way out', () => {
-  const s = fresh('delivery');
+  const s = collect();
   for (let n = 0; n < 61; n++) tick(s, { ...idle, x: -1, y: -1 });
   for (let n = 0; n < 60; n++) tick(s, { ...idle, brake: true });
   const stopped = { ...s.car };
@@ -384,51 +343,35 @@ test('braking short of the wheel stops still leaves a way out', () => {
   assert.ok(s.car.x > stopped.x + 60 && s.car.v > 0);
 });
 
-test('stale tabs cannot erase a later chapter, stamps or a deliberate restart', () => {
-  const data = new Map(),
-    storage = {
-      getItem: (k) => data.get(k),
-      setItem: (k, v) => data.set(k, v),
-    };
-  saveProgress(storage, fresh('done', ['ice']));
-  saveProgress(storage, fresh('delivery'));
-  saveProgress(storage, fresh('done', ['ferry']));
-  assert.deepEqual(readProgress(storage), {
-    run: 'first',
-    stage: 'done',
-    stamps: ['ice', 'ferry'],
-  });
-  saveProgress(storage, fresh(), 'replay', 'first');
-  assert.equal(saveProgress(storage, fresh('done', ['weather'])), false);
-  assert.deepEqual(readProgress(storage), {
-    run: 'replay',
-    stage: 'briefing',
-    stamps: [],
-  });
+test('every old chapter stage and backup opens in free roam, preserving notes only', () => {
+  const slot = 'sold-as-is:chapter-one:v1';
+  for (const suffix of ['', ':backup']) {
+    for (const stage of ['briefing', 'pickup', 'delivery', 'signoff', 'done']) {
+      const old = JSON.stringify({ v: 1, stage, stamps: ['ice', 'unknown'] });
+      const data = new Map([[slot + suffix, old]]);
+      const storage = {
+        getItem: (k) => data.get(k) ?? null,
+        setItem: (k, v) => data.set(k, v),
+      };
+      const s = fresh(loadNotes(storage));
+      assert.deepEqual(s, fresh(['ice']));
+      assert.equal(prompt(s), 'Enter Sunday Best');
+      assert.equal('stage' in s, false);
+      assert.ok(walkable(s.person, 6) && fits(s.car));
+      storeNotes(storage, ['ferry']);
+      assert.equal(data.get(slot + suffix), old);
+      assert.deepEqual(loadNotes(storage).sort(), ['ferry', 'ice']);
+    }
+  }
 });
-
-test('a failed restart can checkpoint after storage recovers but not across another restart', () => {
-  const data = new Map();
-  let writable = true;
-  const storage = {
-    getItem: (k) => data.get(k),
-    setItem(k, v) {
-      if (!writable) throw Error('Storage unavailable');
-      data.set(k, v);
-    },
-  };
-  saveProgress(storage, fresh('done', ['ice']));
-  writable = false;
-  assert.throws(() => saveProgress(storage, fresh(), 'replay', 'first'));
-  writable = true;
-  assert.ok(saveProgress(storage, fresh('pickup'), 'replay', 'first'));
-  assert.deepEqual(readProgress(storage), {
-    run: 'replay',
-    stage: 'pickup',
-    stamps: [],
-  });
-  assert.equal(
-    saveProgress(storage, fresh('delivery'), 'late-retry', 'first'),
-    false,
-  );
+test('absent or damaged storage is not a blocker to free roam', () => {
+  for (const raw of [
+    null,
+    'broken',
+    JSON.stringify({ v: 77, stage: 'done' }),
+  ]) {
+    const s = fresh(loadNotes({ getItem: () => raw }));
+    assert.deepEqual(s.stamps, []);
+    assert.equal(prompt(s), 'Enter Sunday Best');
+  }
 });

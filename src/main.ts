@@ -5,14 +5,12 @@ import { frames, scenery, covers, paintProp } from './scenery.ts';
 import { CELL, COLS, HEADINGS, carFrame, paintCoupeSheet } from './coupe.ts';
 const atlasURL = new URL('./assets/isles.webp', import.meta.url).href;
 import { WIDTH, HEIGHT, placeName, sights } from './world.ts';
-import { beats, readProgress, saveProgress } from './chapter.ts';
+import { loadNotes, storeNotes } from './exploration.ts';
 import { paintChart } from './chart.ts';
 import {
   fresh,
   dist,
   step,
-  target,
-  targetName,
   prompt,
   interact,
   objective,
@@ -42,7 +40,6 @@ const hud = {
   mode: el('mode'),
   speed: el('speed'),
   range: el('range'),
-  beat: el('beat'),
   speaker: el('speaker'),
   line: el('radio-line'),
 };
@@ -52,10 +49,12 @@ function setText(node: HTMLElement, value: string) {
 const mini = el<HTMLCanvasElement>('chart').getContext('2d')!;
 const baseMap = document.createElement('canvas');
 baseMap.width = 190;
-baseMap.height = 108;
+baseMap.height = Math.round((190 * HEIGHT) / WIDTH);
+mini.canvas.height = baseMap.height;
+el<HTMLCanvasElement>('atlas').height = Math.round((560 * HEIGHT) / WIDTH);
 const m = baseMap.getContext('2d')!,
   mx = 190 / WIDTH,
-  my = 108 / HEIGHT;
+  my = baseMap.height / HEIGHT;
 paintChart(m);
 const fixed = 1 / 60;
 const drivePreference = 'sold-as-is:drive-mode';
@@ -67,8 +66,7 @@ const drivingTips = {
 };
 class Isles extends Phaser.Scene {
   state = fresh();
-  saveRun = 'first';
-  replacesRun?: string;
+  hasDriven = false;
   remainder = 0;
   open = false;
   queued = false;
@@ -80,7 +78,6 @@ class Isles extends Phaser.Scene {
   aim = new Phaser.Math.Vector2();
   car!: Phaser.GameObjects.Image;
   person!: Phaser.GameObjects.Image;
-  signal!: Phaser.GameObjects.Graphics;
   label!: Phaser.GameObjects.Text;
   occluders: Phaser.GameObjects.Image[] = [];
   preload() {
@@ -121,13 +118,9 @@ class Isles extends Phaser.Scene {
         );
       }
     try {
-      const save = readProgress(localStorage);
-      if (save) {
-        this.saveRun = save.run;
-        this.state = fresh(save.stage, save.stamps);
-      }
+      this.state = fresh(loadNotes(localStorage));
     } catch {
-      /* A fresh chapter needs no storage. */
+      /* Free roam works without storage. */
     }
     const sheet = this.makeArt(
       'coupe',
@@ -149,7 +142,6 @@ class Isles extends Phaser.Scene {
       .image(0, 0, 'scenery', 'romy')
       .setOrigin(0.5, 0.9)
       .setDisplaySize(11, 24);
-    this.signal = this.add.graphics().setDepth(HEIGHT + 1);
     this.label = this.add
       .text(0, 0, '', {
         fontFamily: 'monospace',
@@ -182,7 +174,7 @@ class Isles extends Phaser.Scene {
       if (e.code === 'Escape' && !e.repeat) {
         e.preventDefault();
         if (this.open) this.close();
-        else this.dialog(false);
+        else this.dialog();
         return;
       }
       if (this.open || !actions.has(e.code)) return;
@@ -233,7 +225,7 @@ class Isles extends Phaser.Scene {
     el('game').addEventListener('pointerdown', () =>
       el('game').focus({ preventScroll: true }),
     );
-    el('help').onclick = () => this.dialog(false);
+    el('help').onclick = () => this.dialog();
     const select = el<HTMLSelectElement>('drive-mode');
     try {
       if (localStorage.getItem(drivePreference) === 'cursor')
@@ -255,23 +247,12 @@ class Isles extends Phaser.Scene {
     };
     el('resume').onclick = () => this.close();
     el('restart').onclick = () => {
-      this.state = fresh();
-      this.replacesRun ??= this.saveRun;
-      this.saveRun =
-        Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
-      this.save(true);
+      this.state = fresh(this.state.stamps);
       this.tipRemaining = 0;
       this.remainder = 0;
       this.close();
       this.center();
-      this.draw(performance.now());
-    };
-    el('checkpoint').onclick = () => {
-      this.state = fresh(this.state.stage, this.state.stamps);
-      this.tipRemaining = 0;
-      this.remainder = 0;
-      this.center();
-      this.close();
+      this.draw();
     };
     for (const btn of document.querySelectorAll<HTMLButtonElement>(
       '[data-key]',
@@ -292,31 +273,20 @@ class Isles extends Phaser.Scene {
             keys.delete(key);
           };
     }
-    this.draw(0);
+    this.draw();
   }
   center() {
     const s = this.state;
     const p = s.driving ? s.car : s.person;
     this.cameras.main.centerOn(p.x, p.y);
   }
-  save(restart = false) {
+  save() {
     try {
-      // A deliberate restart replaces the currently stored run, even from an older tab.
-      if (restart)
-        this.replacesRun = readProgress(localStorage)?.run ?? this.replacesRun;
-      const saved = saveProgress(
-        localStorage,
-        this.state,
-        this.saveRun,
-        this.replacesRun,
-      );
-      if (saved) this.replacesRun = undefined;
-      el('save-status').textContent = saved
-        ? 'Checkpoint saved on this browser'
-        : 'Another tab restarted the chapter · refresh to load its checkpoint';
+      storeNotes(localStorage, this.state.stamps);
+      el('save-status').textContent = 'Field notes saved on this browser';
     } catch {
       el('save-status').textContent =
-        'Storage unavailable · checkpoint lasts for this session';
+        'Storage unavailable · field notes last for this session';
     }
   }
   wake() {
@@ -352,28 +322,14 @@ class Isles extends Phaser.Scene {
     el('dialog-body').textContent =
       'Walk with WASD or arrows. Press E near Sunday Best to get in. ' +
       tip +
-      ' Cross either bridge, brake in the striped bay and press E to deliver.';
+      ' Stop and press E to get out. Visit marked places to collect optional field notes.';
   }
-  dialog(done: boolean) {
+  dialog() {
     this.open = true;
     this.cursor = undefined;
     keys.clear();
     this.queued = false;
     this.remainder = 0;
-    el('dialog-label').textContent = done
-      ? 'SHOW OF HANDS  /  SIGNED RELEASE NO. 009'
-      : 'SUNDRIFT COUNTY  /  FIELD GUIDE';
-    el('dialog-title').textContent = done
-      ? 'Gullwing is yours.'
-      : 'Island field guide';
-    el('drive-setting').hidden = done;
-    if (done)
-      el('dialog-body').textContent =
-        'Lot Lizard complete. Romy Pike signed Sunday Best into Gullwing Garage. The ledger shows two deposits for Lot 09, both in Kit’s handwriting. Keep the keys: return to the yard office to call the coupe home, or collect the three field notes on the chart.';
-    else this.controlsCopy();
-    el('resume').textContent = done ? 'Keep exploring' : 'Resume';
-    el('restart').textContent = done ? 'Run it again' : 'Restart job';
-    el('checkpoint').hidden = done;
     el('field-notes').textContent = sights
       .map((b) => (this.state.stamps.includes(b.id) ? '✓ ' : '◇ ') + b.name)
       .join('   /   ');
@@ -387,22 +343,20 @@ class Isles extends Phaser.Scene {
     el('resume').focus({ preventScroll: true });
     this.game.loop.sleep();
   }
-  update(time: number, ms: number) {
+  update(_time: number, ms: number) {
     if (this.open || document.hidden) return;
     const s = this.state;
     if (this.queued) {
       this.queued = false;
-      const before = s.stage;
+      const wasDriving = s.driving;
       const n = s.stamps.length;
       if (interact(s)) this.cursor = undefined;
-      if (s.stage !== before || s.stamps.length !== n) this.save();
-      if (before === 'pickup' && s.driving) this.tipRemaining = 10;
-      if (!s.driving) this.tipRemaining = 0;
-      if (before !== 'done' && s.stage === 'done') {
-        this.draw(time);
-        this.dialog(true);
-        return;
+      if (s.stamps.length !== n) this.save();
+      if (!wasDriving && s.driving && !this.hasDriven) {
+        this.tipRemaining = 10;
+        this.hasDriven = true;
       }
+      if (!s.driving) this.tipRemaining = 0;
     }
     const i = {
       x: Number(held('ArrowRight', 'KeyD')) - Number(held('ArrowLeft', 'KeyA')),
@@ -440,19 +394,19 @@ class Isles extends Phaser.Scene {
         follow,
       ),
     );
-    this.draw(time);
+    this.draw();
     // Leave the final canvas on screen once input, the tip and camera easing settle.
     this.idleMs =
       i.x || i.y || s.car.v || this.tipRemaining ? 0 : this.idleMs + ms;
     if (this.idleMs > 1000) this.game.loop.sleep();
   }
-  draw(time: number) {
+  draw() {
     const tip = el('driving-tip');
     const hideTip = this.tipRemaining <= 0;
     if (tip.hidden !== hideTip) tip.hidden = hideTip;
     const s = this.state,
       p = s.driving ? s.car : s.person,
-      t = target(s),
+      t = s.driving ? undefined : s.car,
       use = prompt(s);
     this.car
       .setPosition(s.car.x, s.car.y)
@@ -485,32 +439,20 @@ class Isles extends Phaser.Scene {
     }
     for (let n = count; n < this.occluders.length; n++)
       this.occluders[n].setVisible(false);
-    const g = this.signal;
-    g.clear();
     this.label.setVisible(false);
-    if (t) {
-      const bob = 3 * Math.sin(time / 280);
-      g.lineStyle(1.4, 0xffe1a1, 0.78);
-      g.strokeEllipse(t.x, t.y + 5, 48 + bob, 27 + bob);
-      const y = t.y - 27 + bob;
-      g.fillStyle(0x243d36, 0.95);
-      g.fillTriangle(t.x - 6, y - 8, t.x + 6, y - 8, t.x, y + 2);
-      g.fillStyle(0xffc678);
-      g.fillTriangle(t.x - 4, y - 7, t.x + 4, y - 7, t.x, y - 1);
-    }
-    if (use || (!s.driving && t)) {
-      const b = use ? p : t!;
-      const hint = use ? 'E  ' + use.toUpperCase() : targetName(s);
+    if (use) {
       this.label
-        .setText(hint)
-        .setPosition(b.x, b.y - 39)
+        .setText('E  ' + use.toUpperCase())
+        .setPosition(p.x, p.y - 39)
         .setVisible(true);
     }
     setText(hud.objective, objective(s));
-    const beat = beats[s.stage];
-    setText(hud.beat, beat.tag);
-    setText(hud.speaker, s.note ? 'ISLAND NOTE' : beat.speaker);
-    setText(hud.line, s.note || beat.line);
+    setText(hud.speaker, s.note ? 'ISLAND NOTE' : 'TIDEWIRE FM');
+    setText(
+      hud.line,
+      s.note ||
+        'No tolls today. Just salt on the radio and a full tank at Pelican.',
+    );
     setText(hud.place, placeName(p));
     setText(hud.mode, s.driving ? 'SUNDAY BEST' : 'ON FOOT');
     setText(
@@ -522,9 +464,7 @@ class Isles extends Phaser.Scene {
     );
     setText(
       hud.range,
-      t
-        ? targetName(s) + ' / ' + Math.round(dist(p, t) / 4) + ' YD'
-        : 'FREE ROAM',
+      t ? 'COUPE / ' + Math.round(dist(p, t) / 4) + ' YD' : 'FREE ROAM',
     );
     const angle = s.driving ? s.car.a : s.facing;
     const chartKey = [

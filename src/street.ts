@@ -1,4 +1,5 @@
-import type { Point } from './world.ts';
+import { walkable, type Point } from './world.ts';
+import type { CombatPerson } from './combat.ts';
 
 export type StreetRoutes = {
   lanes: readonly (readonly Point[])[];
@@ -33,22 +34,42 @@ export const trafficKinds = [
 ] as const;
 export type TrafficKind = (typeof trafficKinds)[number];
 type Pose = Point & { facing: number };
-export type StreetVehicle = Walker & {
-  kind: TrafficKind;
-  lane: Pose[];
-  room: number;
-  junction?: number;
-  hasPermit: boolean;
-};
+export const escapeSeconds = 5;
+export type Condition = { damage?: number; explodesAt?: number };
+export const burning = (c: Condition) => c.explodesAt !== undefined;
+export const wrecked = (c: Condition) => (c.damage ?? 0) >= 100 && !burning(c);
+export type StreetVehicle = Walker &
+  Condition & {
+    kind: TrafficKind;
+    lane: Pose[];
+    room: number;
+    junction?: number;
+    hasPermit: boolean;
+  };
 type Crossing = Point & { queue: StreetVehicle[]; holder?: StreetVehicle };
+export const burnSeconds = 6;
+export type Wreck = Point & {
+  kind: TrafficKind | 'coupe';
+  a: number;
+  life: number;
+};
 export type Street = {
-  people: StreetPerson[];
+  wrecks: Wreck[];
+  people: (StreetPerson | CombatPerson)[];
   vehicles: StreetVehicle[];
   crossings: Crossing[];
 };
+export function removeTraffic(street: Street, car: StreetVehicle) {
+  street.vehicles.splice(street.vehicles.indexOf(car), 1);
+  for (const mark of street.crossings) {
+    mark.queue = mark.queue.filter((queued) => queued !== car);
+    if (mark.holder === car) mark.holder = undefined;
+  }
+}
 type Player = {
   person: Point;
-  car: Point & { a: number; v?: number };
+  car: Point & Condition & { a: number; v?: number };
+  cars?: readonly (Point & Condition & { a: number })[];
   driving: boolean;
 };
 export type Viewport = Point & { width: number; height: number };
@@ -186,6 +207,7 @@ export function createStreet(routes: StreetRoutes): Street {
     }
   });
   return {
+    wrecks: [],
     people,
     vehicles,
     crossings: crossings([...new Set(vehicles.map((v) => v.path))]),
@@ -235,13 +257,16 @@ function stepBlocked(
     if (d < 12 && d < Math.hypot(x - player.person.x, y - player.person.y))
       return true;
   }
-  function hits(car: Point, a: number) {
+  function hits(car: Point & Condition, a: number) {
+    if (wrecked(car)) return false;
     if (Math.abs(p.x - car.x) > 30 || Math.abs(p.y - car.y) > 30) return false;
     const d = vehicleDistance(p.x, p.y, car, a);
     return d < 14 ** 2 && d < vehicleDistance(x, y, car, a);
   }
   return (
     hits(player.car, player.car.a) ||
+    player.cars?.some((car) => car !== player.car && hits(car, car.a)) ||
+    street.wrecks.some((w) => hits(w, w.a)) ||
     street.vehicles.some((car) => hits(car, car.facing))
   );
 }
@@ -319,11 +344,61 @@ function turn(angle: number, heading: number, move: number) {
   return angle + Math.sign(diff) * Math.min(Math.abs(diff), move * 0.14);
 }
 
+// A displaced driver has no sidewalk route to resume when their reaction ends.
+function yieldToLane(
+  p: CombatPerson,
+  street: Street,
+  player: Player,
+  dt: number,
+) {
+  p.speed = 0;
+  for (const car of street.vehicles) {
+    const x = p.x - car.x,
+      y = p.y - car.y;
+    if (Math.abs(x) > 104 || Math.abs(y) > 104) continue;
+    const dx = Math.cos(car.facing),
+      dy = Math.sin(car.facing);
+    const ahead = x * dx + y * dy,
+      side = y * dx - x * dy;
+    if (ahead <= 0 || ahead > 100 || Math.abs(side) > 15) continue;
+    const preferred = side < 0 ? -1 : 1;
+    for (const sign of [preferred, -preferred]) {
+      const room = 17 - sign * side;
+      const at = (d: number) => ({
+        x: p.x - dy * sign * d,
+        y: p.y + dx * sign * d,
+      });
+      const clear = (q: Point) =>
+        walkable(q, 5) &&
+        !trafficOccupies(street, q, 5) &&
+        (player.driving || distance(player.person, q) >= 10) &&
+        !(player.cars ?? [player.car]).some((v) =>
+          vehicleOccupies(v, v.a, q, 5),
+        );
+      // Check the whole short sidestep before choosing a side at bridge rails.
+      if (!clear(at(room))) continue;
+      const d = Math.min(room, 44 * dt);
+      if (!clear(at(d))) continue;
+      let blocked = false;
+      for (let probe = d + 4; probe < room; probe += 4)
+        if (!clear(at(probe))) {
+          blocked = true;
+          break;
+        }
+      if (blocked) continue;
+      Object.assign(p, at(d), {
+        facing: car.facing + (sign * Math.PI) / 2,
+        speed: d / dt,
+      });
+      return;
+    }
+  }
+}
+
 // Use the same three circles as the player's fit check. Reserve the
 // driver's exit ahead of the hood, but let crossing traffic already
 // inside that space continue out instead of stopping beside the hood.
-function playerRoom(car: StreetVehicle, player: Player) {
-  const p = player.car;
+function playerRoom(car: StreetVehicle, p: Player['car'], driving: boolean) {
   if (Math.abs(car.x - p.x) > 160 || Math.abs(car.y - p.y) > 160)
     return Infinity;
   const cs = Math.cos(p.a),
@@ -339,7 +414,7 @@ function playerRoom(car: StreetVehicle, player: Player) {
   let gap = footprint(car);
   const across = Math.abs((car.x - p.x) * sn - (car.y - p.y) * cs);
   const reserve =
-    player.driving &&
+    driving &&
     (p.v ?? 0) > 0 &&
     across > 16 + 15 * Math.abs(Math.sin(p.a - car.facing)) &&
     gap > 16 ** 2;
@@ -359,7 +434,9 @@ function playerRoom(car: StreetVehicle, player: Player) {
 function freeRoad(car: StreetVehicle, player: Player, street: Street) {
   const dx = Math.cos(car.facing),
     dy = Math.sin(car.facing);
-  let room = playerRoom(car, player);
+  let room = wrecked(player.car)
+    ? Infinity
+    : playerRoom(car, player.car, player.driving);
   function yieldTo(p: Point, angle?: number) {
     const x = p.x - car.x,
       y = p.y - car.y;
@@ -374,7 +451,17 @@ function freeRoad(car: StreetVehicle, player: Player, street: Street) {
     const length = angle === undefined ? 5 : 21 * long + 8 * cross;
     room = Math.min(room, Math.max(0, ahead - 25 - length));
   }
-  if (!player.driving) yieldTo(player.car, player.car.a);
+  if (!player.driving && !wrecked(player.car))
+    yieldTo(player.car, player.car.a);
+  for (const parked of player.cars ?? []) {
+    if (parked === player.car || wrecked(parked)) continue;
+    yieldTo(parked, parked.a);
+    room = Math.min(room, playerRoom(car, parked, false));
+  }
+  for (const w of street.wrecks) {
+    yieldTo(w, w.a);
+    room = Math.min(room, playerRoom(car, w, false));
+  }
   if (!player.driving) yieldTo(player.person);
   for (const person of street.people) yieldTo(person);
   return room;
@@ -538,13 +625,29 @@ function runCrossing(
 
 // For player movement: test on-foot clearance, or the same front/middle/
 // rear circles used by the player's vehicle fit check.
-export function trafficOccupies(street: Street, p: Point, radius: number) {
-  return street.vehicles.some((car) => {
-    const x = p.x - car.x,
-      y = p.y - car.y;
-    if (Math.abs(x) > 24 + radius || Math.abs(y) > 24 + radius) return false;
-    return vehicleDistance(p.x, p.y, car, car.facing) < (8 + radius) ** 2;
-  });
+export function vehicleOccupies(
+  car: Point & Condition,
+  angle: number,
+  p: Point,
+  radius: number,
+) {
+  if (wrecked(car)) return false;
+  const x = p.x - car.x,
+    y = p.y - car.y;
+  if (Math.abs(x) > 24 + radius || Math.abs(y) > 24 + radius) return false;
+  return vehicleDistance(p.x, p.y, car, angle) < (8 + radius) ** 2;
+}
+export function trafficOccupies(
+  street: Street,
+  p: Point,
+  radius: number,
+  except?: StreetVehicle,
+) {
+  return (
+    street.vehicles.some(
+      (car) => car !== except && vehicleOccupies(car, car.facing, p, radius),
+    ) || street.wrecks.some((w) => vehicleOccupies(w, w.a, p, radius))
+  );
 }
 
 const neverBusy = () => false;
@@ -576,8 +679,19 @@ export function stepStreet(
   view?: Viewport,
 ) {
   if (!(dt > 0)) return;
-  for (const person of street.people) {
+  for (let i = street.wrecks.length - 1; i >= 0; i--) {
+    if ((street.wrecks[i].life -= dt) <= 0) street.wrecks.splice(i, 1);
+  }
+  for (let n = street.people.length - 1; n >= 0; n--) {
+    const person = street.people[n];
     const near = !view || inStreetView(person, view, 180);
+    if (!('path' in person)) {
+      if (!isBusy(person.id)) {
+        if (!near) street.people.splice(n, 1);
+        else yieldToLane(person, street, player, dt);
+      }
+      continue;
+    }
     walk(person, dt, isBusy(person.id), player, near ? street : undefined);
   }
   for (const car of street.vehicles) {

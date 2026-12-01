@@ -22,6 +22,7 @@ import {
   sights,
   bridges,
 } from '../src/world.ts';
+import { toggleVehicle, vehiclePrompt } from '../src/vehicles.ts';
 import { loadNotes, storeNotes } from '../src/exploration.ts';
 
 const idle = { x: 0, y: 0, brake: false };
@@ -47,8 +48,8 @@ function walkTo(s, p, near = 3) {
 }
 function collect() {
   const s = fresh();
-  assert.equal(prompt(s), 'Enter Sunday Best');
-  assert.ok(interact(s));
+  assert.equal(vehiclePrompt(s), 'Enter Sunday Best');
+  assert.ok(toggleVehicle(s));
   assert.ok(s.driving);
   return s;
 }
@@ -97,10 +98,10 @@ for (const y of spans) {
         dropCenter,
       ])
         driveTo(s, p, cursor);
-      assert.equal(interact(s), false, 'cannot exit a moving car');
+      assert.equal(toggleVehicle(s), false, 'cannot exit a moving car');
       for (let i = 0; i < 60; i++) tick(s, { ...idle, brake: true });
-      assert.equal(prompt(s), 'Exit vehicle');
-      assert.ok(interact(s));
+      assert.equal(vehiclePrompt(s), 'Exit vehicle');
+      assert.ok(toggleVehicle(s));
       assert.equal(s.driving, false);
       assert.ok(walkable(s.person, 6));
     });
@@ -155,10 +156,10 @@ test('reverse backs away from the cursor; Space stops with the cursor active', (
 test('the yard bay and office are ordinary free-roam stops', () => {
   const s = collect();
   Object.assign(s.car, dropCenter, { v: 30 });
-  assert.equal(prompt(s), '');
+  assert.equal(vehiclePrompt(s), '');
   s.car.v = 0;
-  assert.equal(prompt(s), 'Exit vehicle');
-  assert.ok(interact(s));
+  assert.equal(vehiclePrompt(s), 'Exit vehicle');
+  assert.ok(toggleVehicle(s));
   Object.assign(s.person, ledger);
   assert.equal(prompt(s), 'Call car to the bay');
   assert.ok(interact(s));
@@ -252,6 +253,44 @@ test('screen directions select eight absolute headings, at equal speed when alig
       assert.ok(Math.abs(s.car.v - 32.8) < 1e-6);
       assert.ok(Math.abs(dist(s.car, initial) - 3.55333333) < 1e-5);
     }
+});
+test('an opposite screen direction turns within the car footprint even at top speed', () => {
+  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [1, -1]]) {
+    const s = collect();
+    const heading = Math.atan2(y, x);
+    const start = { ...s.car };
+    s.car.a = Math.atan2(-y, -x);
+    s.car.v = 246;
+    const input = { ...idle, x, y };
+    for (let n = 0; n < 60; n++) {
+      tick(s, input);
+      assert.ok(fits(s.car));
+      assert.ok(dist(s.car, start) < 4, 'pivot inside the original footprint');
+      if (n === 0) assert.ok(Math.cos(s.car.a - heading) < 0, 'no instant flip');
+      if (Math.cos(s.car.a - heading) > 0.999999) break;
+    }
+    assert.ok(Math.cos(s.car.a - heading) > 0.999999 && s.car.v > 0);
+    const lateral = -(s.car.x - start.x) * Math.sin(heading)
+      + (s.car.y - start.y) * Math.cos(heading);
+    assert.ok(Math.abs(lateral) < 1, 'leave on the same line');
+  }
+});
+test('an ordinary 135° screen turn keeps its momentum', () => {
+  const s = collect();
+  s.car.a = 0;
+  s.car.v = 170;
+  tick(s, { ...idle, x: -1, y: 1 });
+  assert.ok(s.car.v > 160 && s.car.a > 0);
+});
+test('a tight U-turn beside a lot block keeps rolling until it can clear the block', () => {
+  const s = collect();
+  const block = lotBlocks[0];
+  Object.assign(s.car, { x: block.x - 11, y: block.y - 17, a: Math.PI, v: 150 });
+  for (let n = 0; n < 90; n++) {
+    tick(s, { ...idle, x: 1 });
+    assert.ok(fits(s.car));
+  }
+  assert.ok(s.car.x > block.x && s.car.v > 0 && Math.cos(s.car.a) > 0.999);
 });
 test('turning is gradual and slower at speed; default ignores a pointer on the hood', () => {
   const slow = collect(),
@@ -378,7 +417,7 @@ test('every old chapter stage and backup opens in free roam, preserving notes on
       };
       const s = fresh(loadNotes(storage));
       assert.deepEqual(s, fresh(['ice']));
-      assert.equal(prompt(s), 'Enter Sunday Best');
+      assert.equal(vehiclePrompt(s), 'Enter Sunday Best');
       assert.equal('stage' in s, false);
       assert.ok(walkable(s.person, 6) && fits(s.car));
       storeNotes(storage, ['ferry']);
@@ -395,7 +434,7 @@ test('absent or damaged storage is not a blocker to free roam', () => {
   ]) {
     const s = fresh(loadNotes({ getItem: () => raw }));
     assert.deepEqual(s.stamps, []);
-    assert.equal(prompt(s), 'Enter Sunday Best');
+    assert.equal(vehiclePrompt(s), 'Enter Sunday Best');
   }
 });
 test('an invalid legacy stage does not mask field notes in its valid backup', () => {

@@ -40,32 +40,32 @@
           id="game"
           tabindex="0"
           role="application"
-          aria-label="Rattlechain Isles. Walk or drive in screen directions with WASD or arrows. E to interact, Space to brake, Escape for the Field Guide."
+          aria-label="Walk or drive with WASD or arrows. F to enter or exit vehicles, E to use story stops, notes or garage, G to attack, Space to brake, Escape for the Field Guide."
         ></div>
         <div class="objective">
           <div class="eyebrow">
-            <i></i> <span>ISLAND SANDBOX · FREE ROAM</span>
+            <i></i> <span id="hud-kicker">SUNDRIFT COUNTY · FREE ROAM</span>
           </div>
-          <h1>Rattlechain Isles</h1>
+          <h1 id="hud-title">Rattlechain Isles</h1>
           <p id="objective" aria-live="polite">
-            Explore on foot or press E beside the coupe to drive.
+            Explore on foot or press F beside any vehicle to drive.
           </p>
           <aside id="driving-tip" aria-live="polite" hidden>
             <b>Driver tip</b> <span id="tip-text"></span>
           </aside>
         </div>
         <aside class="map-panel" aria-label="Island road map">
-          <div class="eyebrow">ISLAND CHART <span>N ↑</span></div>
+          <div class="eyebrow">COAST CHART <span>N ↑</span></div>
           <canvas
             id="chart"
             width="190"
             height="108"
-            aria-label="Island roads, your position and your parked coupe"
+            aria-label="Island roads, your position and your last parked vehicle"
           ></canvas>
           <div id="range">FREE ROAM</div>
         </aside>
         <div class="locale">
-          <div class="eyebrow">RATTLECHAIN ISLES</div>
+          <div class="eyebrow">LOCAL AREA</div>
           <b id="place">Pelican Service</b>
         </div>
         <aside
@@ -76,6 +76,7 @@
           <b id="speaker"></b> <span id="radio-line"></span>
         </aside>
         <div class="readout">
+          <b id="wallet" aria-label="Wallet and pistol ammunition">$0</b>
           <span id="mode">ON FOOT · FISTS</span><strong id="speed">100</strong
           ><small id="unit">HP</small>
         </div>
@@ -88,11 +89,44 @@
           </div>
           <div class="actions">
             <button data-key="Gear" aria-label="Cycle equipment">Gear</button
-            ><button data-key="KeyF" aria-label="Attack">Attack</button
+            ><button data-key="KeyG" aria-label="Attack">Attack</button
             ><button data-key="Space">Brake</button
-            ><button data-key="KeyE">Use</button>
+            ><button data-key="KeyF" aria-label="Enter or exit vehicle">
+              Vehicle</button
+            ><button id="touch-use" data-key="KeyE" hidden>Use</button>
           </div>
         </div>
+        <div
+          id="game-over"
+          tabindex="-1"
+          hidden
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="over-title"
+          aria-describedby="over-cause"
+        >
+          <section>
+            <div class="eyebrow">SUNDRIFT COUNTY / END OF RUN</div>
+            <h2 id="over-title">Game Over</h2>
+            <p id="over-cause">
+              Romy was still inside when the vehicle exploded.
+            </p>
+            <div class="dialog-actions">
+              <button id="retry" type="button">Try again at Pelican</button>
+            </div>
+          </section>
+        </div>
+        <dialog
+          id="story"
+          aria-labelledby="story-title"
+          aria-describedby="story-body"
+        >
+          <div class="eyebrow" id="story-kicker"></div>
+          <h2 id="story-title"></h2>
+          <p id="story-body"></p>
+          <p id="story-feedback" role="status"></p>
+          <div class="dialog-actions" id="story-choices"></div>
+        </dialog>
         <div id="modal" hidden>
           <section
             role="dialog"
@@ -102,7 +136,16 @@
             <div class="eyebrow" id="dialog-label">
               SUNDRIFT COUNTY / FREE ROAM
             </div>
-            <h2 id="dialog-title">Island field guide</h2>
+            <h2 id="dialog-title">Coast field guide</h2>
+            <section class="journal-card" aria-label="Campaign journal">
+              <b>CAMPAIGN JOURNAL / THE BORROWED HOUR</b>
+              <p id="journal"></p>
+              <button id="tracking" type="button">Hide story markers</button>
+              <small id="campaign-save"
+                >Story checkpoints save separately from field notes and
+                gear.</small
+              >
+            </section>
             <p id="dialog-body"></p>
             <label id="drive-setting" for="drive-mode"
               >Driving controls
@@ -115,7 +158,7 @@
               id="atlas"
               width="560"
               height="294"
-              aria-label="Island chart showing roads, crossings, field notes and your position"
+              aria-label="Coast chart showing roads, crossings, field notes, your position and the tracked story destination"
             ></canvas>
             <p id="field-notes"></p>
             <div class="dialog-actions">
@@ -130,10 +173,11 @@
         <div>
           <kbd id="drive-keys">WASD / ARROWS</kbd
           ><span id="drive-caption">Drive in screen directions</span><kbd>E</kbd
-          ><span>Interact</span><kbd>SPACE</kbd><span>Brake</span> <kbd>1–3</kbd
-          ><span>Equip</span><kbd>F</kbd><span>Attack</span>
+          ><span>Use</span><kbd>F</kbd><span>Enter / exit</span><kbd>SPACE</kbd
+          ><span>Brake</span> <kbd>1–3</kbd><span>Equip</span><kbd>G</kbd
+          ><span>Attack</span>
         </div>
-        <span class="build">RATTLECHAIN <b>/</b> FREE ROAM</span>
+        <span class="build">SUNDRIFT <b>/</b> OPEN ROADS</span>
       </footer>
     </main>
     <script type="module" src="/src/main.ts"></script>

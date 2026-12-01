@@ -369,6 +369,9 @@ button[data-key] {
   min-width: 44px;
 }
 #touch.in-car [data-key='Gear'],
+#touch.at-sea [data-key='KeyF'],
+#touch.at-sea [data-key='Gear'],
+#touch.at-sea [data-key='KeyG'],
 #touch.in-car [data-key='KeyG'],
 #touch:not(.in-car) [data-key='Space'] {
   display: none;

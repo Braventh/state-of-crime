@@ -7,6 +7,8 @@ const atlasURL = new URL('./assets/isles.webp', import.meta.url).href;
 import {
   WIDTH,
   HEIGHT,
+  NORTH,
+  SOUTH,
   buildings,
   walkable,
   placeName,
@@ -174,6 +176,9 @@ class Isles extends Phaser.Scene {
   label!: Phaser.GameObjects.Text;
   yardPlaque!: Phaser.GameObjects.Text;
   occluders: Phaser.GameObjects.Image[] = [];
+  chunks = new Map<string, Phaser.GameObjects.Image>();
+  chunkWindow = '';
+  terrainAtlas!: HTMLImageElement;
   preload() {
     preloadCharacters(this);
     this.load.image('scenery', atlasURL);
@@ -189,23 +194,63 @@ class Isles extends Phaser.Scene {
     tex.refresh();
     return tex;
   }
-  create() {
-    const atlas = this.textures.get('scenery');
-    for (const [key, [x, y, w, h]] of Object.entries(frames))
-      atlas.add(key, 0, x, y, w, h);
-    const source = atlas.getSourceImage() as HTMLImageElement;
-    for (let y = 0; y < HEIGHT; y += 640)
-      for (let x = 0; x < WIDTH; x += 768) {
+  updateChunks() {
+    const cam = this.cameras.main,
+      cx = cam.scrollX + cam.width / 2,
+      cy = cam.scrollY + cam.height / 2;
+    const halfW = cam.width / (2 * cam.zoom) + 96,
+      halfH = cam.height / (2 * cam.zoom) + 96;
+    const left = Math.max(0, Math.floor((cx - halfW) / 768) * 768);
+    const top = Math.max(
+      NORTH,
+      NORTH + Math.floor((cy - halfH - NORTH) / 640) * 640,
+    );
+    const right = Math.min(WIDTH, Math.ceil((cx + halfW) / 768) * 768);
+    const bottom = Math.min(
+      SOUTH,
+      NORTH + Math.ceil((cy + halfH - NORTH) / 640) * 640,
+    );
+    const signature = [left, top, right, bottom].join(':');
+    if (this.chunkWindow === signature) return;
+    this.chunkWindow = signature;
+    for (const [key, image] of this.chunks) {
+      if (
+        image.x >= left &&
+        image.x < right &&
+        image.y >= top &&
+        image.y < bottom
+      )
+        continue;
+      image.destroy();
+      this.textures.remove(key);
+      this.chunks.delete(key);
+    }
+    for (let y = top; y < bottom; y += 640)
+      for (let x = left; x < right; x += 768) {
         const b = {
             x,
             y,
             w: Math.min(768, WIDTH - x),
-            h: Math.min(640, HEIGHT - y),
+            h: Math.min(640, SOUTH - y),
           },
           key = 'isle:' + x + ':' + y;
-        this.makeArt(key, b.w, b.h, (c) => paintWorld(c, source, b));
-        this.add.image(x, y, key).setOrigin(0);
+        if (this.chunks.has(key)) continue;
+        this.makeArt(key, b.w, b.h, (c) => paintWorld(c, this.terrainAtlas, b));
+        this.chunks.set(
+          key,
+          this.add
+            .image(x, y, key)
+            .setOrigin(0)
+            .setDepth(NORTH - 2),
+        );
       }
+  }
+  create() {
+    const atlas = this.textures.get('scenery');
+    for (const [key, [x, y, w, h]] of Object.entries(frames))
+      atlas.add(key, 0, x, y, w, h);
+    const source = (this.terrainAtlas =
+      atlas.getSourceImage() as HTMLImageElement);
     for (const b of scenery)
       if (b.front) {
         this.makeArt(b.front, b.w, b.h, (c) =>
@@ -239,7 +284,7 @@ class Isles extends Phaser.Scene {
     this.traffic = new TrafficView(this);
     this.wreckView = new WreckView(this);
     this.effects = this.add.graphics().setDepth(HEIGHT + 1);
-    this.updateWater = createWaterOverlay(this, openWater);
+    this.updateWater = createWaterOverlay(this, openWater, NORTH - 1);
     this.events.once('shutdown', () => {
       clearTimeout(this.ambientTimer);
       this.traffic.destroy();
@@ -272,7 +317,7 @@ class Isles extends Phaser.Scene {
       .setOrigin(0.5, 1)
       .setDepth(HEIGHT)
       .setVisible(false);
-    this.cameras.main.setBounds(0, 0, WIDTH, HEIGHT);
+    this.cameras.main.setBounds(0, NORTH, WIDTH, HEIGHT);
     const resize = () => {
       this.cameras.main.setZoom(
         Phaser.Math.Clamp(
@@ -476,6 +521,7 @@ class Isles extends Phaser.Scene {
     const s = this.state;
     const p = s.driving ? s.car : s.person;
     this.cameras.main.centerOn(p.x, p.y);
+    this.updateChunks();
   }
   save() {
     try {
@@ -701,6 +747,7 @@ class Isles extends Phaser.Scene {
         follow,
       ),
     );
+    this.updateChunks();
     this.updateWater(_time, reducedMotion.matches);
     this.draw();
     // At rest the entire island shares one low-rate clock, not one timer per actor.
@@ -1016,7 +1063,7 @@ class Isles extends Phaser.Scene {
     mini.drawImage(baseMap, 0, 0);
     if (t) {
       const x = t.x * mx,
-        y = t.y * my;
+        y = (t.y - NORTH) * my;
       mini.fillStyle = '#ffcb7f';
       mini.beginPath();
       mini.moveTo(x, y - 5);
@@ -1027,7 +1074,7 @@ class Isles extends Phaser.Scene {
     }
     if (target) plotBeacon(mini, target);
     mini.save();
-    mini.translate(p.x * mx, p.y * my);
+    mini.translate(p.x * mx, (p.y - NORTH) * my);
     mini.rotate(angle);
     mini.strokeStyle = '#172e31';
     mini.lineWidth = 1.5;

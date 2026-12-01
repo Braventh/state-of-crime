@@ -158,6 +158,60 @@ export function paintFront(c: C, b: Box, kind: Front) {
       else rect(x + 1, 45, 14, 13, '#8db4ae');
     }
     panel(depot ? 'SOUND FREIGHT' : 'GLASS ARCADE', 13, 24, 86, '#566e63');
+  } else if (kind === 'motorpool' || kind === 'boarded') {
+    const yard = kind === 'motorpool';
+    rect(1, 22, 110, 62, yard ? '#89938d' : '#b09284');
+    rect(0, 17, 112, 7, '#62736b');
+    for (let x = 7; x < 105; x += 24) {
+      rect(x, 44, 19, 36, '#3d5152');
+      if (yard)
+        for (let y = 45; y < 78; y += 4) rect(x + 1, y, 17, 2, '#8e9f95');
+      else
+        for (let n = 0; n < 4; n++)
+          rect(x + 1 + n * 3, 51 + n * 3, 8, 4, '#b29875');
+    }
+    if (yard) {
+      rect(6, 12, 4, 26, '#d9a957');
+      rect(6, 10, 32, 4, '#f2c270');
+      rect(35, 14, 2, 11, '#485959');
+    }
+    panel(
+      yard ? 'BRINEHOOK IMPOUND' : 'PIER STAR / CLOSED',
+      11,
+      29,
+      90,
+      yard ? '#546951' : '#895e55',
+    );
+  } else if (kind === 'sugar' || kind === 'sluice') {
+    const mill = kind === 'sugar';
+    rect(1, 36, 110, 49, '#a0a298');
+    for (let x = 4; x < 102; x += 26) {
+      rect(x, 17, 23, 34, mill ? '#c1b69d' : '#77918b');
+      rect(x + 2, 11, 19, 6, '#677e77');
+      rect(x + 3, 22, 4, 27, '#cdcaba');
+      rect(x + 2, 51, 2, 25, '#536761');
+    }
+    panel(mill ? 'KETTLE CANE' : 'CINDER SLUICE', 12, 65, 88, '#586a54');
+  } else if (kind === 'ranger' || kind === 'beachclub') {
+    const pine = kind === 'ranger';
+    rect(2, 35, 108, 50, pine ? '#8d7156' : '#dfa18b');
+    for (let x = 7; x < 108; x += 21)
+      rect(x, 50, 14, 23, pine ? '#48675b' : '#589195');
+    for (let i = 0; i < 6; i++)
+      rect(
+        2 + i * 7,
+        32 - i * 4,
+        108 - i * 14,
+        5,
+        pine ? '#495f50' : '#e8cb94',
+      );
+    panel(
+      pine ? 'PINEGLASS' : 'FOAMLINE PAVILION',
+      10,
+      71,
+      92,
+      pine ? '#52654d' : '#497975',
+    );
   } else {
     rect(57, 9, 17, 38, '#c6c0a1');
     rect(57, 20, 17, 8, '#c26f51');

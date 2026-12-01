@@ -1,8 +1,15 @@
 import {
-  islands,
+  landforms,
+  mainland,
+  beach,
+  backwaters,
+  onIsland,
+  regionalStops,
+  portBays,
+  skiffPiers,
+  allDecks,
   strand,
   ward,
-  bridges,
   walks,
   footbridge,
   sights,
@@ -20,6 +27,7 @@ import {
   type Box,
 } from './world.ts';
 import { scenery, paintProp, tile } from './scenery.ts';
+import { fieldPlots, serviceStops } from './regions.ts';
 type C = CanvasRenderingContext2D;
 function fill(c: C, color: string, x: number, y: number, w: number, h: number) {
   c.fillStyle = color;
@@ -67,7 +75,7 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
   c.fillStyle = water;
   c.fillRect(chunk.x, chunk.y, chunk.w, chunk.h);
   fill(c, '#377f8773', chunk.x, chunk.y, chunk.w, chunk.h);
-  for (const b of islands.filter(near)) {
+  for (const b of landforms.filter(near)) {
     traceCoast(c, b);
     c.lineJoin = 'round';
     for (const [width, color] of [
@@ -79,7 +87,8 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
       c.strokeStyle = color;
       c.stroke();
     }
-    c.fillStyle = b === ward ? concrete : b === strand ? sand : grass;
+    c.fillStyle =
+      b === ward ? concrete : b === strand || b === beach ? sand : grass;
     c.fill();
     if (b === strand || b === ward) {
       c.fillStyle = b === ward ? '#83918b88' : '#bbaa7666';
@@ -89,11 +98,108 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
     c.strokeStyle = sand;
     c.stroke();
   }
-  // Wooden docks are scenery, not drivable bridge decks.
+  if (near(mainland)) {
+    c.save();
+    traceCoast(c, mainland);
+    c.clip();
+    fill(
+      c,
+      '#57745666',
+      mainland.x,
+      mainland.y,
+      mainland.w,
+      -1410 - mainland.y,
+    );
+    for (const f of fieldPlots.filter(near)) {
+      fill(c, '#8e8156', f.x, f.y, f.w, f.h);
+      for (let x = f.x + 5; x < f.x + f.w - 4; x += 9) {
+        fill(c, '#536e47', x, f.y + 3, 4, f.h - 6);
+        for (let y = f.y + 7; y < f.y + f.h - 5; y += 14)
+          fill(c, '#a4a164', x - 1, y, 6, 4);
+      }
+    }
+    // Anchor each grove to a world-space grid so trees match across chunks.
+    for (
+      let y = Math.floor((chunk.y - 30) / 39) * 39;
+      y < chunk.y + chunk.h + 40;
+      y += 39
+    )
+      for (
+        let x = Math.floor((chunk.x - 30) / 44) * 44;
+        x < chunk.x + chunk.w + 44;
+        x += 44
+      ) {
+        const hash = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0;
+        const px = x + (hash % 23),
+          py = y + ((hash >>> 5) % 21);
+        if (py < -1410 && hash % 6 !== 0) {
+          fill(c, '#475a4766', px - 9, py, 23, 5);
+          fill(c, '#695c42', px - 2, py - 5, 4, 11);
+          for (let i = 0; i < 4; i++) {
+            fill(
+              c,
+              i % 2 ? '#45694e' : '#3d6049',
+              px - 11 + i * 2,
+              py - 7 - i * 4,
+              22 - i * 4,
+              6,
+            );
+            fill(c, '#71916a', px - 10 + i * 2, py - 9 - i * 4, 9 - i, 3);
+          }
+        } else if (py >= -780 && px > 4590 && hash % 4 === 0) {
+          for (let i = 0; i < 6; i++)
+            fill(
+              c,
+              i % 2 ? '#78945f' : '#657e53',
+              px + i * 3,
+              py - ((hash >>> i) % 8),
+              2,
+              10,
+            );
+        }
+      }
+    c.restore();
+  }
+  for (const b of backwaters.filter(near)) {
+    traceCoast(c, b);
+    c.strokeStyle = '#9aab81';
+    c.lineWidth = 12;
+    c.stroke();
+    c.fillStyle = water;
+    c.fill();
+    c.fillStyle = '#325f4e85';
+    c.fill();
+  }
+  if (near(beach)) {
+    for (let y = 151; y < 1060; y += 53) {
+      const x = 7980 + (Math.floor(y / 53) % 3) * 8;
+      if (!onIsland({ x, y }, beach, 15)) continue;
+      fill(c, '#a6886266', x - 6, y + 2, 16, 6);
+      fill(c, '#c16d5e', x - 7, y - 2, 14, 5);
+      fill(c, '#f4cf99', x - 4, y - 4, 8, 4);
+      fill(c, '#e8b383', x + 8, y + 5, 5, 11);
+    }
+  }
+  // Only the marked arrival piers take foot traffic.
   for (const b of docks.filter(near)) {
     fill(c, '#648477', b.x, b.y + 4, b.w, b.h);
-    for (let i = 0; i < b.w; i += 5)
-      fill(c, i % 2 ? '#b69770' : '#c4a884', b.x + i, b.y, 4, b.h);
+    const upright = b.h > b.w;
+    for (let i = 0; i < (upright ? b.h : b.w); i += 5)
+      fill(
+        c,
+        i % 2 ? '#b69770' : '#c4a884',
+        b.x + (upright ? 0 : i),
+        b.y + (upright ? i : 0),
+        upright ? b.w : 4,
+        upright ? 4 : b.h,
+      );
+    if (b === skiffPiers.lowhook || b === skiffPiers.pelican) {
+      const x = b.x + 6,
+        y = b.y + (upright ? b.h - 10 : 5);
+      fill(c, '#624e41', x, y, 9, 8);
+      fill(c, '#f3a15e', x + 1, y, 7, 6);
+      fill(c, '#725e49', x + 3, y + 2, 3, 2);
+    }
   }
   for (const b of walks) {
     c.fillStyle = concrete;
@@ -156,7 +262,16 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
       fill(c, '#d4bf91', x, y, horizontal ? 17 : 2, horizontal ? 2 : 17);
     }
   }
-  for (const b of bridges.filter(near)) {
+  for (const b of allDecks.filter(near)) {
+    if (b.h > b.w) {
+      for (const x of [b.x - 5, b.x + b.w]) {
+        fill(c, '#d4c7a2', x, b.y, 4, b.h);
+        for (let y = b.y + 8; y < b.y + b.h - 3; y += 21)
+          fill(c, '#7a8073', x - 1, y, 6, 4);
+      }
+      txt(c, b.name.toUpperCase(), b.x + b.w / 2, b.y + b.h / 2, 9, '#e6d8ac');
+      continue;
+    }
     for (const y of [b.y - 5, b.y + b.h]) {
       fill(c, '#415a58', b.x, y + 3, b.w, 5);
       fill(c, '#d4c7a2', b.x, y, b.w, 4);
@@ -240,6 +355,22 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
     fill(c, '#203f3c', p.x - w / 2, p.y - 17, w, 13);
     txt(c, title, p.x, p.y - 7, 9, '#f6ddaa');
   }
+  for (const p of [
+    regionalStops.port,
+    serviceStops.van,
+    serviceStops.kiosk,
+    serviceStops.locals,
+  ]) {
+    txt(c, p.name.toUpperCase(), p.x, p.y + 16, 8, '#554f43');
+  }
+  for (const [i, p] of Object.values(portBays).entries()) {
+    c.strokeStyle = '#e4cd9b';
+    c.lineWidth = 2;
+    c.strokeRect(p.x - 23, p.y - 13, 46, 26);
+    txt(c, ['TICKET', 'SKIFF', 'LIFT'][i], p.x, p.y + 3, 8, '#515d56');
+  }
+  txt(c, 'ICEHOUSE NET LOFT', 2028, 865, 8, '#344f4e');
+  txt(c, 'PELICAN SLIP', 458, 898, 8, '#354742');
   fill(c, '#345754', 358, 498, 111, 14);
   txt(c, 'PELICAN DISPATCH', 414, 509, 10, '#f6ddaa');
   for (const [x, y, word] of [
@@ -252,6 +383,13 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
     [5374, 711, 'SALT GATE →'],
     [6066, 712, '← KEYS'],
     [7003, 453, 'HALL ↑'],
+    [5230, 601, '↑ BRINEHOOK'],
+    [4640, 72, '← IMPOUND'],
+    [4660, -210, 'SLUICE →'],
+    [5240, -1098, 'CITY →'],
+    [5260, -1460, 'PINEGLASS ↑'],
+    [7290, 712, 'BEACH →'],
+    [7350, 958, '← BERTH 9'],
   ] as const)
     txt(c, word, x, y + 3, 10, '#ecdec1');
   for (const b of lotBlocks) {

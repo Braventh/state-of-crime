@@ -1,10 +1,33 @@
+import {
+  mainlandCoast,
+  barrierCoast,
+  pools,
+  newDecks,
+  districtRoads,
+  regionalWalks,
+  regionalCourts,
+  mainlandDistrict,
+  regionalStops,
+  portBays,
+  portCircuit,
+  beachPatrol,
+  type Pair,
+} from './regions.ts';
+export {
+  regionalStops,
+  portCircuit,
+  portGates,
+  portBays,
+  serviceStops,
+} from './regions.ts';
 export type Point = { x: number; y: number };
 export type Box = Point & { w: number; h: number };
 export type Island = Box & { name: string; coast: Point[] };
-export const WIDTH = 7460,
-  HEIGHT = 1360;
-
-type Pair = [number, number];
+export const NORTH = -2460,
+  SOUTH = 1360,
+  WIDTH = 8220,
+  HEIGHT = SOUTH - NORTH;
+const bounds: Box = { x: 0, y: NORTH, w: WIDTH, h: HEIGHT };
 const points = (pairs: Pair[]): Point[] => pairs.map(([x, y]) => ({ x, y }));
 
 // Cut the corners of the surveyed contour once. The resulting polyline is
@@ -219,6 +242,10 @@ export const ward = key('Giltwater City · Lantern Ward', [
   [5654, 763],
 ]);
 export const islands = [...rattlechainKeys, strand, ward];
+export const mainland = key('Mainland', mainlandCoast),
+  beach = key('Foamline Beach', barrierCoast);
+export const backwaters = pools.map((p) => key('Cinder Backwater', p));
+export const landforms = [...islands, mainland, beach];
 
 export const campaignStops = {
   pelican: { x: 420, y: 522, name: 'Pelican Dispatch' },
@@ -386,6 +413,7 @@ export const roads = [
     wardCrosstown,
     hallLoop,
   ].flatMap((p) => segments(p, roadWidth)),
+  ...districtRoads.flatMap((p) => segments(p, 76)),
 ];
 export const pads: Box[] = [
   { x: 235, y: 471, w: 230, h: 125 },
@@ -395,6 +423,7 @@ export const pads: Box[] = [
   { x: 4043, y: 802, w: 111, h: 62 },
 ];
 export const forecourts: Box[] = [
+  ...regionalCourts,
   { x: 4980, y: 834, w: 180, h: 65 },
   { x: 6068, y: 615, w: 188, h: 83 },
   { x: 6846, y: 367, w: 204, h: 73 },
@@ -477,6 +506,7 @@ const promenades: Pair[][] = [
     [6900, 1060],
   ],
 ];
+promenades.push(...regionalWalks);
 export const walks = promenades.flatMap((p) => segments(p, 16));
 
 // Offset each axis-aligned loop to the right of travel, clipping corners so
@@ -514,7 +544,12 @@ const coastRun: Pair[] = [
 ];
 export const streetRoutes = {
   // Separate turnarounds keep the quayside return clear.
-  lanes: [rightLane(coastRun), rightLane(strandService)],
+  lanes: [
+    rightLane(coastRun),
+    rightLane(strandService),
+    rightLane(portCircuit.slice(0, -1)),
+    rightLane(beachPatrol),
+  ],
   walks: promenades.map(points),
 };
 
@@ -560,7 +595,13 @@ export type Front =
   | 'hall'
   | 'hotel'
   | 'depot'
-  | 'arcade';
+  | 'arcade'
+  | 'motorpool'
+  | 'boarded'
+  | 'sluice'
+  | 'sugar'
+  | 'ranger'
+  | 'beachclub';
 export type Building = Box & { label?: string; front?: Front };
 export const buildings: Building[] = [
   { x: 231, y: 407, w: 171, h: 73, label: 'PELICAN SERVICE' },
@@ -630,6 +671,17 @@ export const buildings: Building[] = [
     [6525, 1041, 116, 71],
     [7026, 1012, 138, 63],
   ].map(([x, y, w, h]) => ({ x, y, w, h })),
+  { x: 4143, y: -612, w: 157, h: 86, front: 'motorpool' },
+  { x: 4186, y: -312, w: 192, h: 99, front: 'boarded' },
+  { x: 4268, y: 150, w: 91, h: 45, label: 'TICKET OFFICE' },
+  { x: 4000, y: -351, w: 38, h: 61, label: 'RAMP HOUSE' },
+  { x: 4700, y: -390, w: 123, h: 55, front: 'sluice' },
+  { x: 4806, y: -1306, w: 193, h: 78, front: 'sugar' },
+  { x: 4970, y: -2114, w: 104, h: 54, front: 'ranger' },
+  { x: 7773, y: 353, w: 125, h: 96, front: 'beachclub' },
+  { x: 7753, y: 171, w: 127, h: 108, label: 'GULL HOTEL' },
+  { x: 7732, y: 774, w: 60, h: 60, label: 'SURF RENTALS' },
+  { x: 6927, y: 1043, w: 50, h: 32, label: 'TALLY KIOSK' },
 ];
 export const sights = [
   {
@@ -658,10 +710,37 @@ export const sights = [
   },
 ] as const;
 
+export const skiffPiers = {
+  pelican: { x: 443, y: 875, w: 30, h: 125 },
+  lowhook: { x: 1868, y: 834, w: 111, h: 28 },
+};
+export const skiffStops = {
+  launch: { x: 500, y: 982, name: 'Pelican Slip' },
+  cargo: { x: 960, y: 1030, name: 'Spindle Buoy' },
+  meet: { x: 1560, y: 1025, name: 'Tin Bell Anchorage' },
+  approach: { x: 1808, y: 952, name: 'Icehouse Reach' },
+  moor: { x: 1839, y: 848, name: 'Lowhook Ice Pier' },
+  land: { x: 1879, y: 848, name: 'Ice Pier Steps' },
+  rescue: { x: 2028, y: 848, name: 'Icehouse Net Loft' },
+  home: { x: 458, y: 979, name: 'Pelican Steps' },
+} as const;
+export const skiffDrops = [
+  { x: 736, y: 1008, name: 'Yellow Spar' },
+  skiffStops.cargo,
+  { x: 1260, y: 974, name: 'Gullwing Float' },
+];
+export const skiffRoute = [
+  skiffStops.launch,
+  ...skiffDrops,
+  skiffStops.meet,
+  skiffStops.approach,
+  skiffStops.moor,
+];
 export const docks: Box[] = [
   { x: 50, y: 473, w: 66, h: 13 },
   { x: 52, y: 505, w: 62, h: 13 },
-  { x: 1868, y: 835, w: 83, h: 13 },
+  skiffPiers.lowhook,
+  skiffPiers.pelican,
   { x: 1889, y: 866, w: 72, h: 13 },
   { x: 4370, y: 711, w: 82, h: 13 },
   { x: 4360, y: 740, w: 88, h: 13 },
@@ -702,15 +781,18 @@ export function onIsland(p: Point, b: Island, margin = 0) {
   }
   return inside;
 }
+export const allDecks = [...bridges, ...newDecks];
 export function placeName(p: Point) {
-  for (const b of [footbridge, ...bridges]) if (inBox(p, b)) return b.name;
-  return islands.find((b) => onIsland(p, b))?.name ?? 'Rattlechain Sound';
+  for (const b of [footbridge, ...allDecks]) if (inBox(p, b)) return b.name;
+  if (onIsland(p, mainland)) return mainlandDistrict(p);
+  return landforms.find((b) => onIsland(p, b))?.name ?? 'Rattlechain Sound';
 }
 export function openWater(p: Point, clearance = 0) {
   return (
-    inBox(p, { x: 0, y: 0, w: WIDTH, h: HEIGHT }, clearance) &&
-    !islands.some((b) => onIsland(p, b, -20 - clearance)) &&
-    !bridges.some((b) => inBox(p, b, -8 - clearance)) &&
+    inBox(p, bounds, clearance) &&
+    (!landforms.some((b) => onIsland(p, b, -20 - clearance)) ||
+      backwaters.some((b) => onIsland(p, b, 20 + clearance))) &&
+    !allDecks.some((b) => inBox(p, b, -8 - clearance)) &&
     !inBox(p, footbridge, -8 - clearance) &&
     !docks.some((b) => inBox(p, b, -6 - clearance))
   );
@@ -730,20 +812,30 @@ function placePalms() {
     ...buildings,
     ...lotBlocks,
     ...signs,
-    ...[...sights, ...Object.values(campaignStops)].map((p) => ({
+    ...[
+      ...sights,
+      ...Object.values(campaignStops),
+      ...Object.values(regionalStops),
+      ...Object.values(portBays),
+    ].map((p) => ({
       ...p,
       w: 0,
       h: 0,
     })),
     footbridge,
   ];
-  for (let n = 0; n < 2370; n++) {
+  for (let n = 0; n < 2540; n++) {
     const p = {
-      x: n < 1550 ? rand() * 4592 : 4592 + rand() * (WIDTH - 4592),
-      y: rand() * HEIGHT,
+      x:
+        n < 1550
+          ? rand() * 4592
+          : n < 2370
+            ? 4592 + rand() * (7460 - 4592)
+            : 7660 + rand() * 390,
+      y: rand() * SOUTH,
     };
     if (
-      islands.some((b) => onIsland(p, b, 14)) &&
+      landforms.some((b) => onIsland(p, b, 14)) &&
       !keepClear.some((b) => inBox(p, b, -18))
     ) {
       results.push({ ...p, scale: 0.48 + rand() * 0.62 });
@@ -766,10 +858,13 @@ const solids = [
 ];
 export function walkable(p: Point, r: number, onFoot = true) {
   return (
-    inBox(p, { x: 0, y: 0, w: WIDTH, h: HEIGHT }, r) &&
-    (islands.some((b) => onIsland(p, b, r)) ||
-      bridges.some((b) => inBox(p, b, r)) ||
-      (onFoot && inBox(p, footbridge, r))) &&
+    inBox(p, bounds, r) &&
+    ((landforms.some((b) => onIsland(p, b, r)) &&
+      !backwaters.some((b) => onIsland(p, b, -r))) ||
+      allDecks.some((b) => inBox(p, b, r)) ||
+      (onFoot &&
+        (inBox(p, footbridge, r) ||
+          Object.values(skiffPiers).some((b) => inBox(p, b, r))))) &&
     !solids.some((b) => inBox(p, b, -r))
   );
 }

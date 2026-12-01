@@ -5,6 +5,9 @@ import { paintChart } from '../src/chart.ts';
 import {
   WIDTH,
   HEIGHT,
+  NORTH,
+  SOUTH,
+  landforms,
   islands,
   rattlechainKeys,
   strand,
@@ -37,7 +40,7 @@ function* samples(a, b) {
       y: a.y + ((b.y - a.y) * i) / steps,
     };
 }
-const landAt = (p) => islands.find((key) => onIsland(p, key));
+const landAt = (p) => landforms.find((key) => onIsland(p, key));
 const mid = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 
 test('drive from Pelican to the civic hall, then return through the freight district', () => {
@@ -149,6 +152,12 @@ test('regional charts draw the city return loop and project the final stop insid
         'Sundown Motor Court',
         'Pearl Exchange',
         'Lantern Hall',
+        'BRINEHOOK PORT',
+        'CINDER MARSH',
+        'KETTLE CANE FLATS',
+        'PINEGLASS RIDGE',
+        'BERTH NINE',
+        'FOAMLINE BEACH',
       ])
         assert.ok(
           labels.some(
@@ -160,7 +169,8 @@ test('regional charts draw the city return loop and project the final stop insid
       const [x, y, r] = arcs.at(-1);
       assert.ok(
         Math.abs(x - (campaignStops.finale.x * width) / WIDTH) < 1e-8 &&
-          Math.abs(y - (campaignStops.finale.y * height) / HEIGHT) < 1e-8 &&
+          Math.abs(y - ((campaignStops.finale.y - NORTH) * height) / HEIGHT) <
+            1e-8 &&
           r > 0,
       );
     }
@@ -168,7 +178,9 @@ test('regional charts draw the city return loop and project the final stop insid
 });
 
 test('keys form an elongated chain of separate, road-connected shores', () => {
-  assert.ok(WIDTH / HEIGHT > 3);
+  const keysWidth =
+    rattlechainKeys.at(-1).x + rattlechainKeys.at(-1).w - rattlechainKeys[0].x;
+  assert.ok(keysWidth / SOUTH > 3);
   assert.equal(rattlechainKeys.length, 5);
   assert.deepEqual(islands, [...rattlechainKeys, strand, ward]);
   const links = [];
@@ -219,7 +231,7 @@ test('both the painted sidewalks and traffic lanes have continuous clearance', (
       }
     }
   }
-  assert.equal(visited.size, islands.length);
+  assert.equal(visited.size, landforms.length);
 });
 
 test('water clearance includes sand, bridge rails and docks', () => {
@@ -233,9 +245,11 @@ test('water clearance includes sand, bridge rails and docks', () => {
   }
   for (const pier of docks) {
     assert.ok(!openWater(mid(pier), 7));
-    const endOnLand = [pier.x, pier.x + pier.w].map(
-      (x) => !!landAt({ x, y: mid(pier).y }),
-    );
+    const endOnLand = (
+      pier.w > pier.h
+        ? [pier.x, pier.x + pier.w].map((x) => ({ x, y: mid(pier).y }))
+        : [pier.y, pier.y + pier.h].map((y) => ({ x: mid(pier).x, y }))
+    ).map((p) => !!landAt(p));
     assert.notEqual(endOnLand[0], endOnLand[1], 'dock must meet shore');
   }
 });

@@ -1,11 +1,18 @@
 import {
   WIDTH,
   HEIGHT,
+  NORTH,
+  SOUTH,
+  landforms,
+  beach,
+  backwaters,
+  allDecks,
+  skiffPiers,
+  regionalStops,
   islands,
   strand,
   ward,
   campaignStops,
-  bridges,
   footbridge,
   roads,
   sights,
@@ -24,38 +31,50 @@ export function paintChart(
     sy = h / HEIGHT;
   c.save();
   c.scale(sx, sy);
+  c.translate(0, -NORTH);
   c.fillStyle = '#254c52';
-  c.fillRect(0, 0, WIDTH, HEIGHT);
+  c.fillRect(0, NORTH, WIDTH, HEIGHT);
   if (detail) {
     c.strokeStyle = '#31585c';
     c.lineWidth = 1 / sx;
     c.beginPath();
     for (let x = 0; x < WIDTH; x += 300) {
-      c.moveTo(x, 0);
-      c.lineTo(x, HEIGHT);
+      c.moveTo(x, NORTH);
+      c.lineTo(x, SOUTH);
     }
-    for (let y = 0; y < HEIGHT; y += 300) {
+    for (let y = NORTH; y < SOUTH; y += 300) {
       c.moveTo(0, y);
       c.lineTo(WIDTH, y);
     }
     c.stroke();
   }
-  for (const b of islands) {
+  for (const b of landforms) {
     traceCoast(c, b);
     c.lineJoin = 'round';
     c.strokeStyle = '#45797a';
     c.lineWidth = 34;
     c.stroke();
-    c.fillStyle = b === strand ? '#b6a47a' : b === ward ? '#879895' : '#75866b';
+    c.fillStyle =
+      b === strand || b === beach
+        ? '#b6a47a'
+        : b === ward
+          ? '#879895'
+          : '#75866b';
     c.fill();
     c.strokeStyle = '#babc91';
     c.lineWidth = 7;
     c.stroke();
   }
+  for (const b of backwaters) {
+    traceCoast(c, b);
+    c.fillStyle = '#315d60';
+    c.fill();
+  }
   c.fillStyle = '#c3b690';
   for (const r of roads) c.fillRect(r.x, r.y, r.w, r.h);
   c.fillStyle = '#f1d79e';
-  for (const b of bridges) c.fillRect(b.x, b.y, b.w, b.h);
+  for (const b of allDecks) c.fillRect(b.x, b.y, b.w, b.h);
+  for (const b of Object.values(skiffPiers)) c.fillRect(b.x, b.y, b.w, b.h);
   c.fillStyle = '#e1b482';
   c.fillRect(footbridge.x, footbridge.y, footbridge.w, footbridge.h);
   c.restore();
@@ -71,7 +90,7 @@ export function paintChart(
   // Keep permanent place names offshore so objective overlays stay readable.
   for (const [i, b] of islands.entries()) {
     const x = (b.x + b.w / 2) * sx,
-      y = b.y * sy;
+      y = (b.y - NORTH) * sy;
     const labelY = Math.max(9, y - 13);
     c.strokeStyle = '#82aba3';
     c.lineWidth = 1;
@@ -86,7 +105,7 @@ export function paintChart(
     const site = sights.find((p) => p.district === b.name);
     if (!site) continue;
     const dotX = site.x * sx,
-      dotY = site.y * sy;
+      dotY = (site.y - NORTH) * sy;
     const legendY = h - (i === 0 ? 12 : 16);
     const color = stamps.includes(site.id) ? '#ffc477' : '#a4dacf';
     c.strokeStyle = '#82aba3';
@@ -101,7 +120,7 @@ export function paintChart(
   }
   for (const [id, stop] of Object.entries(campaignStops)) {
     const x = stop.x * sx,
-      y = stop.y * sy;
+      y = (stop.y - NORTH) * sy;
     c.fillStyle = '#2c4a4b';
     c.strokeStyle = '#f1dab0';
     c.lineWidth = 1;
@@ -120,9 +139,25 @@ export function paintChart(
     c.font = '9px monospace';
     caption(stop.name, x, labelY);
   }
+  const districts = [
+    [regionalStops.garage, 'BRINEHOOK PORT', -13, -14],
+    [regionalStops.marsh, 'CINDER MARSH', 35, 8],
+    [regionalStops.mill, 'KETTLE CANE FLATS', 45, -10],
+    [regionalStops.ridge, 'PINEGLASS RIDGE', 0, -10],
+    [regionalStops.beach, 'FOAMLINE BEACH', 0, -34],
+    [regionalStops.port, 'BERTH NINE', 25, -10],
+  ] as const;
+  for (const [p, label, dx, dy] of districts) {
+    const x = p.x * sx,
+      y = (p.y - NORTH) * sy;
+    c.fillStyle = '#ffda93';
+    c.fillRect(x - 2, y - 2, 4, 4);
+    c.font = 'bold 9px monospace';
+    caption(label, x + dx, y + dy);
+  }
   if (actor) {
     c.beginPath();
-    c.arc(actor.x * sx, actor.y * sy, 4.5, 0, Math.PI * 2);
+    c.arc(actor.x * sx, (actor.y - NORTH) * sy, 4.5, 0, Math.PI * 2);
     c.fillStyle = '#fff7d4';
     c.fill();
     c.strokeStyle = '#23373d';

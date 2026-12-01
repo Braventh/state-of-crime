@@ -26,7 +26,7 @@
             >STATE OF CRIME<small>S O L D &nbsp; A S &nbsp; I S</small></span
           >
         </div>
-        <div class="mast"><i></i>SUNDRIFT COUNTY <b>/</b> CHAPTER ONE</div>
+        <div class="mast"><i></i>SUNDRIFT COUNTY <b>/</b> OPEN ROADS</div>
         <button
           id="help"
           type="button"
@@ -40,30 +40,32 @@
           id="game"
           tabindex="0"
           role="application"
-          aria-label="Rattlechain Isles. Walk or drive in screen directions with WASD or arrows. E to interact, Space to brake, Escape for the Field Guide."
+          aria-label="Walk or drive with WASD or arrows. F to enter or exit vehicles, E to use notes or garage, G to attack, Space to brake, Escape for the Field Guide."
         ></div>
         <div class="objective">
           <div class="eyebrow">
-            <i></i> <span id="beat">01 / 05 · GULLWING FLATS</span>
+            <i></i> <span id="hud-kicker">SUNDRIFT COUNTY · FREE ROAM</span>
           </div>
-          <h1>Lot Lizard</h1>
-          <p id="objective" aria-live="polite">Collect Kit’s release slip.</p>
+          <h1 id="hud-title">Rattlechain Isles</h1>
+          <p id="objective" aria-live="polite">
+            Explore on foot or press F beside any vehicle to drive.
+          </p>
           <aside id="driving-tip" aria-live="polite" hidden>
             <b>Driver tip</b> <span id="tip-text"></span>
           </aside>
         </div>
         <aside class="map-panel" aria-label="Island road map">
-          <div class="eyebrow">ISLAND CHART <span>N ↑</span></div>
+          <div class="eyebrow">COAST CHART <span>N ↑</span></div>
           <canvas
             id="chart"
             width="190"
             height="108"
-            aria-label="Map showing both bridges, your position and your goal"
+            aria-label="Island roads, your position and your last parked vehicle"
           ></canvas>
-          <div id="range">PICKUP</div>
+          <div id="range">FREE ROAM</div>
         </aside>
         <div class="locale">
-          <div class="eyebrow">RATTLECHAIN ISLES</div>
+          <div class="eyebrow">LOCAL AREA</div>
           <b id="place">Pelican Service</b>
         </div>
         <aside
@@ -74,8 +76,9 @@
           <b id="speaker"></b> <span id="radio-line"></span>
         </aside>
         <div class="readout">
-          <span id="mode">ON FOOT</span><strong id="speed">00</strong
-          ><small>MPH</small>
+          <b id="wallet" aria-label="Wallet and pistol ammunition">$0</b>
+          <span id="mode">ON FOOT · FISTS</span><strong id="speed">100</strong
+          ><small id="unit">HP</small>
         </div>
         <div id="touch" aria-label="Touch controls">
           <div class="dpad">
@@ -85,9 +88,33 @@
             ><button data-key="KeyD" aria-label="Right">▶</button>
           </div>
           <div class="actions">
-            <button data-key="Space">Brake</button
-            ><button data-key="KeyE">Use</button>
+            <button data-key="Gear" aria-label="Cycle equipment">Gear</button
+            ><button data-key="KeyG" aria-label="Attack">Attack</button
+            ><button data-key="Space">Brake</button
+            ><button data-key="KeyF" aria-label="Enter or exit vehicle">
+              Vehicle</button
+            ><button id="touch-use" data-key="KeyE" hidden>Use</button>
           </div>
+        </div>
+        <div
+          id="game-over"
+          tabindex="-1"
+          hidden
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="over-title"
+          aria-describedby="over-cause"
+        >
+          <section>
+            <div class="eyebrow">SUNDRIFT COUNTY / END OF RUN</div>
+            <h2 id="over-title">Game Over</h2>
+            <p id="over-cause">
+              Romy was still inside when the vehicle exploded.
+            </p>
+            <div class="dialog-actions">
+              <button id="retry" type="button">Try again at Pelican</button>
+            </div>
+          </section>
         </div>
         <div id="modal" hidden>
           <section
@@ -95,8 +122,15 @@
             aria-modal="true"
             aria-labelledby="dialog-title"
           >
-            <div class="eyebrow" id="dialog-label"></div>
-            <h2 id="dialog-title"></h2>
+            <div class="eyebrow" id="dialog-label">
+              SUNDRIFT COUNTY / FREE ROAM
+            </div>
+            <h2 id="dialog-title">Coast field guide</h2>
+            <section class="journal-card" aria-label="Opening mission">
+              <b>GLASS TIDE / OPENING MISSION</b>
+              <p id="sea-journal"></p>
+              <button id="sea-switch" type="button">Take the helm</button>
+            </section>
             <p id="dialog-body"></p>
             <label id="drive-setting" for="drive-mode"
               >Driving controls
@@ -109,15 +143,14 @@
               id="atlas"
               width="560"
               height="294"
-              aria-label="Island chart: walk west across Widow’s Walk to Pelican. North Span is the direct route to the yard; South Span returns through Lowhook Key and Tide Cut. Latch Ferry is in the southeast."
+              aria-label="Coast chart showing roads, crossings, field notes, your position and the tracked story destination"
             ></canvas>
             <p id="field-notes"></p>
             <div class="dialog-actions">
               <button id="resume">Resume</button
-              ><button id="checkpoint">Retry checkpoint</button
-              ><button id="restart">Restart job</button>
+              ><button id="restart">Return to Pelican</button>
             </div>
-            <small id="save-status">Checkpoints save on this browser</small>
+            <small id="save-status">Field notes save on this browser</small>
           </section>
         </div>
       </section>
@@ -125,9 +158,11 @@
         <div>
           <kbd id="drive-keys">WASD / ARROWS</kbd
           ><span id="drive-caption">Drive in screen directions</span><kbd>E</kbd
-          ><span>Interact</span><kbd>SPACE</kbd><span>Brake</span>
+          ><span>Use</span><kbd>F</kbd><span>Enter / exit</span><kbd>SPACE</kbd
+          ><span>Brake</span> <kbd>1–3</kbd><span>Equip</span><kbd>G</kbd
+          ><span>Attack</span>
         </div>
-        <span class="build">RATTLECHAIN <b>/</b> 01</span>
+        <span class="build">SUNDRIFT <b>/</b> OPEN ROADS</span>
       </footer>
     </main>
     <script type="module" src="/src/main.ts"></script>

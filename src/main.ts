@@ -4,20 +4,83 @@ import { paintWorld } from './art.ts';
 import { frames, scenery, covers, paintProp } from './scenery.ts';
 import { CELL, COLS, HEADINGS, carFrame, paintCoupeSheet } from './coupe.ts';
 const atlasURL = new URL('./assets/isles.webp', import.meta.url).href;
-import { WIDTH, HEIGHT, placeName, sights } from './world.ts';
-import { beats, readProgress, saveProgress } from './chapter.ts';
+import {
+  WIDTH,
+  HEIGHT,
+  NORTH,
+  SOUTH,
+  buildings,
+  walkable,
+  placeName,
+  sights,
+  streetRoutes,
+  openWater,
+  type Point,
+} from './world.ts';
+import {
+  createStreet,
+  stepStreet,
+  inStreetView,
+  trafficOccupies,
+  wrecked,
+  burning,
+  escapeSeconds,
+} from './street.ts';
+import { TrafficView } from './trafficView.ts';
+import {
+  freshCombat,
+  stepCombat,
+  isEngaged,
+  combatPose,
+  canAct as playerCanAct,
+  type Weapon,
+} from './combat.ts';
+import {
+  preloadCharacters,
+  CharacterView,
+  residentLook,
+} from './characters.ts';
+import { createWaterOverlay } from './water.ts';
+import { loadNotes, storeNotes } from './exploration.ts';
+import {
+  emptyInventory,
+  starterPockets,
+  loadInventory,
+  storeInventory,
+} from './inventory.ts';
 import { paintChart } from './chart.ts';
+import { plotBeacon } from './chart.ts';
 import {
   fresh,
   dist,
   step,
-  target,
-  targetName,
   prompt,
   interact,
   objective,
+  parkedOccupies,
+  carName,
   type DriveMode,
 } from './sim.ts';
+import { Crashes } from './crashes.ts';
+import { drawFire, drawSmoke, WreckView } from './vehicleEffects.ts';
+import { toggleVehicle, vehiclePrompt } from './vehicles.ts';
+import {
+  brief,
+  cargo,
+  contextUse,
+  loadSea,
+  openTide,
+  sail,
+  saveSea,
+  sound,
+  focus as seaFocus,
+  targetNames,
+  useTide,
+  walking,
+  type Tide,
+  type Logbook,
+} from './tideRun.ts';
+import { TideView, soundChart } from './tideView.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as T;
@@ -33,6 +96,13 @@ const actions = new Set([
   'ArrowRight',
   'ArrowDown',
   'KeyE',
+  'KeyF',
+  'KeyG',
+  'Digit1',
+  'Digit2',
+  'Digit3',
+  'ShiftLeft',
+  'ShiftRight',
   'Space',
 ]);
 const held = (...codes: string[]) => codes.some((code) => keys.has(code));
@@ -41,10 +111,11 @@ const hud = {
   place: el('place'),
   mode: el('mode'),
   speed: el('speed'),
+  unit: el('unit'),
   range: el('range'),
-  beat: el('beat'),
   speaker: el('speaker'),
   line: el('radio-line'),
+  wallet: el('wallet'),
 };
 function setText(node: HTMLElement, value: string) {
   if (node.textContent !== value) node.textContent = value;
@@ -52,12 +123,16 @@ function setText(node: HTMLElement, value: string) {
 const mini = el<HTMLCanvasElement>('chart').getContext('2d')!;
 const baseMap = document.createElement('canvas');
 baseMap.width = 190;
-baseMap.height = 108;
+baseMap.height = Math.round((190 * HEIGHT) / WIDTH);
+mini.canvas.height = baseMap.height;
+el<HTMLCanvasElement>('atlas').height = Math.round((560 * HEIGHT) / WIDTH);
 const m = baseMap.getContext('2d')!,
   mx = 190 / WIDTH,
-  my = 108 / HEIGHT;
+  my = baseMap.height / HEIGHT;
 paintChart(m);
 const fixed = 1 / 60;
+const gear: Weapon[] = ['fists', 'club', 'pistol'];
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const drivePreference = 'sold-as-is:drive-mode';
 const drivingTips = {
   screen:
@@ -67,23 +142,50 @@ const drivingTips = {
 };
 class Isles extends Phaser.Scene {
   state = fresh();
-  saveRun = 'first';
-  replacesRun?: string;
+  logbook: Logbook = { leg: 'splash1', ashore: false };
+  sea?: Tide;
+  tideView!: TideView;
+  voyageReplay = false;
+  hasDriven = false;
   remainder = 0;
   open = false;
-  queued = false;
+  queued?: 'use' | 'vehicle';
   tipRemaining = 0;
   idleMs = 0;
+  ambientTimer?: number;
   chartKey = '';
   driveMode: DriveMode = 'screen';
   cursor?: { x: number; y: number };
   aim = new Phaser.Math.Vector2();
-  car!: Phaser.GameObjects.Image;
-  person!: Phaser.GameObjects.Image;
-  signal!: Phaser.GameObjects.Graphics;
+  cars: Phaser.GameObjects.Image[] = [];
+  person!: CharacterView;
+  street = createStreet(streetRoutes);
+  combat = freshCombat(starterPockets(emptyInventory()));
+  savedPockets = { ...this.combat.inventory };
+  crashes = new Crashes();
+  residents = new Map<string, CharacterView>();
+  liveIds = new Set<string>();
+  traffic!: TrafficView;
+  wreckView!: WreckView;
+  effects!: Phaser.GameObjects.Graphics;
+  updateWater!: ReturnType<typeof createWaterOverlay>;
+  attack?: { aim?: Point };
+  occupied = (p: Point, r: number) => trafficOccupies(this.street, p, r);
+  combatGround = {
+    cover: buildings,
+    canStand: (p: Point) =>
+      walkable(p, 5) &&
+      !this.occupied(p, 5) &&
+      !parkedOccupies(this.state, p, 5),
+  };
+  busy = (id: string) => isEngaged(this.combat, id);
   label!: Phaser.GameObjects.Text;
   occluders: Phaser.GameObjects.Image[] = [];
+  chunks = new Map<string, Phaser.GameObjects.Image>();
+  chunkWindow = '';
+  terrainAtlas!: HTMLImageElement;
   preload() {
+    preloadCharacters(this);
     this.load.image('scenery', atlasURL);
   }
   makeArt(
@@ -97,23 +199,63 @@ class Isles extends Phaser.Scene {
     tex.refresh();
     return tex;
   }
-  create() {
-    const atlas = this.textures.get('scenery');
-    for (const [key, [x, y, w, h]] of Object.entries(frames))
-      atlas.add(key, 0, x, y, w, h);
-    const source = atlas.getSourceImage() as HTMLImageElement;
-    for (let y = 0; y < HEIGHT; y += 640)
-      for (let x = 0; x < WIDTH; x += 768) {
+  updateChunks() {
+    const cam = this.cameras.main,
+      cx = cam.scrollX + cam.width / 2,
+      cy = cam.scrollY + cam.height / 2;
+    const halfW = cam.width / (2 * cam.zoom) + 96,
+      halfH = cam.height / (2 * cam.zoom) + 96;
+    const left = Math.max(0, Math.floor((cx - halfW) / 768) * 768);
+    const top = Math.max(
+      NORTH,
+      NORTH + Math.floor((cy - halfH - NORTH) / 640) * 640,
+    );
+    const right = Math.min(WIDTH, Math.ceil((cx + halfW) / 768) * 768);
+    const bottom = Math.min(
+      SOUTH,
+      NORTH + Math.ceil((cy + halfH - NORTH) / 640) * 640,
+    );
+    const signature = [left, top, right, bottom].join(':');
+    if (this.chunkWindow === signature) return;
+    this.chunkWindow = signature;
+    for (const [key, image] of this.chunks) {
+      if (
+        image.x >= left &&
+        image.x < right &&
+        image.y >= top &&
+        image.y < bottom
+      )
+        continue;
+      image.destroy();
+      this.textures.remove(key);
+      this.chunks.delete(key);
+    }
+    for (let y = top; y < bottom; y += 640)
+      for (let x = left; x < right; x += 768) {
         const b = {
             x,
             y,
             w: Math.min(768, WIDTH - x),
-            h: Math.min(640, HEIGHT - y),
+            h: Math.min(640, SOUTH - y),
           },
           key = 'isle:' + x + ':' + y;
-        this.makeArt(key, b.w, b.h, (c) => paintWorld(c, source, b));
-        this.add.image(x, y, key).setOrigin(0);
+        if (this.chunks.has(key)) continue;
+        this.makeArt(key, b.w, b.h, (c) => paintWorld(c, this.terrainAtlas, b));
+        this.chunks.set(
+          key,
+          this.add
+            .image(x, y, key)
+            .setOrigin(0)
+            .setDepth(NORTH - 2),
+        );
       }
+  }
+  create() {
+    const atlas = this.textures.get('scenery');
+    for (const [key, [x, y, w, h]] of Object.entries(frames))
+      atlas.add(key, 0, x, y, w, h);
+    const source = (this.terrainAtlas =
+      atlas.getSourceImage() as HTMLImageElement);
     for (const b of scenery)
       if (b.front) {
         this.makeArt(b.front, b.w, b.h, (c) =>
@@ -121,14 +263,18 @@ class Isles extends Phaser.Scene {
         );
       }
     try {
-      const save = readProgress(localStorage);
-      if (save) {
-        this.saveRun = save.run;
-        this.state = fresh(save.stage, save.stamps);
-      }
+      this.state = fresh(loadNotes(localStorage));
+      this.logbook = loadSea(localStorage);
+      const previous = loadInventory(localStorage);
+      this.combat = freshCombat(starterPockets(previous));
+      this.savedPockets = { ...this.combat.inventory };
+      if (!previous.hasPistol)
+        storeInventory(localStorage, previous, this.savedPockets);
     } catch {
-      /* A fresh chapter needs no storage. */
+      /* Free roam works without storage. */
     }
+    this.combat.weapon = 'pistol';
+    if (!this.logbook.ashore) this.sea = openTide(this.logbook.leg, sound);
     const sheet = this.makeArt(
       'coupe',
       CELL * COLS,
@@ -144,12 +290,21 @@ class Isles extends Phaser.Scene {
         CELL,
         CELL,
       );
-    this.car = this.add.image(0, 0, 'coupe', 0);
-    this.person = this.add
-      .image(0, 0, 'scenery', 'romy')
-      .setOrigin(0.5, 0.9)
-      .setDisplaySize(11, 24);
-    this.signal = this.add.graphics().setDepth(HEIGHT + 1);
+    this.person = new CharacterView(this, 'player');
+    this.traffic = new TrafficView(this);
+    this.wreckView = new WreckView(this);
+    this.effects = this.add.graphics().setDepth(HEIGHT + 1);
+    this.tideView = new TideView(this);
+    this.updateWater = createWaterOverlay(this, openWater, NORTH - 1);
+    this.events.once('shutdown', () => {
+      clearTimeout(this.ambientTimer);
+      this.traffic.destroy();
+      this.wreckView.destroy();
+      this.tideView.destroy();
+      this.person.destroy();
+      for (const view of this.residents.values()) view.destroy();
+      this.residents.clear();
+    });
     this.label = this.add
       .text(0, 0, '', {
         fontFamily: 'monospace',
@@ -161,7 +316,7 @@ class Isles extends Phaser.Scene {
       })
       .setOrigin(0.5, 1)
       .setDepth(HEIGHT + 2);
-    this.cameras.main.setBounds(0, 0, WIDTH, HEIGHT);
+    this.cameras.main.setBounds(0, NORTH, WIDTH, HEIGHT);
     const resize = () => {
       this.cameras.main.setZoom(
         Phaser.Math.Clamp(
@@ -175,14 +330,12 @@ class Isles extends Phaser.Scene {
     resize();
     this.scale.on('resize', resize);
     window.addEventListener('resize', () => this.wake());
-    const use = () => {
-      if (!this.open) this.queued = true;
-    };
     window.addEventListener('keydown', (e) => {
+      if (this.combat.gameOver) return;
       if (e.code === 'Escape' && !e.repeat) {
         e.preventDefault();
         if (this.open) this.close();
-        else this.dialog(false);
+        else this.dialog();
         return;
       }
       if (this.open || !actions.has(e.code)) return;
@@ -192,7 +345,20 @@ class Isles extends Phaser.Scene {
       )
         return;
       e.preventDefault();
-      if (e.code === 'KeyE' && !e.repeat) use();
+      if (e.code === 'KeyE' && !e.repeat) this.queued = 'use';
+      if (this.sea && e.code === 'KeyG' && !e.repeat) this.attack = {};
+      if (e.code === 'KeyF' && !e.repeat) this.queued = 'vehicle';
+      if (!this.sea && !this.state.driving && !e.repeat) {
+        if (e.code === 'KeyG') this.attack = {};
+        if (/^Digit[123]$/.test(e.code)) {
+          const selected = gear[Number(e.code.slice(-1)) - 1];
+          if (selected !== 'pistol' || this.combat.inventory.hasPistol)
+            this.combat.weapon = selected;
+          else
+            this.state.note =
+              'Pistol slot empty. Walk over a dropped police sidearm to equip it.';
+        }
+      }
       if (
         this.state.driving &&
         ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)
@@ -204,14 +370,15 @@ class Isles extends Phaser.Scene {
     window.addEventListener('keyup', (e) => keys.delete(e.code));
     const loseFocus = () => {
       keys.clear();
-      this.queued = false;
+      this.queued = undefined;
       this.remainder = 0;
       this.cursor = undefined;
+      this.attack = undefined;
     };
     window.addEventListener('blur', loseFocus);
     document.addEventListener('visibilitychange', () => {
       loseFocus();
-      if (document.hidden) this.game.loop.sleep();
+      if (document.hidden) this.sleep();
       else this.wake();
     });
     const trackMouse = (e: PointerEvent) => {
@@ -226,14 +393,30 @@ class Isles extends Phaser.Scene {
     const canvas = this.game.canvas;
     canvas.addEventListener('pointerenter', trackMouse);
     canvas.addEventListener('pointermove', trackMouse);
-    canvas.addEventListener('pointerdown', trackMouse);
+    canvas.addEventListener('pointerdown', (e) => {
+      trackMouse(e);
+      if (
+        e.button !== 0 ||
+        this.open ||
+        this.combat.gameOver ||
+        (this.state.driving && !this.sea)
+      )
+        return;
+      const p = this.cameras.main.getWorldPoint(
+        this.scale.transformX(e.pageX),
+        this.scale.transformY(e.pageY),
+      );
+      this.attack = { aim: { x: p.x, y: p.y } };
+      this.wake();
+    });
     canvas.addEventListener('pointerleave', () => {
       this.cursor = undefined;
     });
     el('game').addEventListener('pointerdown', () =>
       el('game').focus({ preventScroll: true }),
     );
-    el('help').onclick = () => this.dialog(false);
+    el('help').onclick = () => this.dialog();
+    el('sea-switch').onclick = () => this.switchCoast();
     const select = el<HTMLSelectElement>('drive-mode');
     try {
       if (localStorage.getItem(drivePreference) === 'cursor')
@@ -254,36 +437,43 @@ class Isles extends Phaser.Scene {
       }
     };
     el('resume').onclick = () => this.close();
+    el('retry').onclick = () => this.restart();
     el('restart').onclick = () => {
-      this.state = fresh();
-      this.replacesRun ??= this.saveRun;
-      this.saveRun =
-        Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
-      this.save(true);
-      this.tipRemaining = 0;
-      this.remainder = 0;
-      this.close();
-      this.center();
-      this.draw(performance.now());
-    };
-    el('checkpoint').onclick = () => {
-      this.state = fresh(this.state.stage, this.state.stamps);
-      this.tipRemaining = 0;
-      this.remainder = 0;
-      this.center();
-      this.close();
+      if (this.sea) this.switchCoast();
+      this.restart();
     };
     for (const btn of document.querySelectorAll<HTMLButtonElement>(
       '[data-key]',
     )) {
       const key = btn.dataset.key!;
+      const activate = () => {
+        if (this.combat.gameOver) return;
+        if (key === 'KeyE') this.queued = 'use';
+        else if (key === 'KeyF') this.queued = 'vehicle';
+        else if (key === 'Gear')
+          this.combat.weapon =
+            gear[
+              (gear.indexOf(this.combat.weapon) + 1) %
+                (this.combat.inventory.hasPistol ? 3 : 2)
+            ]!;
+        else if (key === 'KeyG') this.attack = {};
+        this.wake();
+      };
+      btn.onclick = (e) => {
+        if (
+          !this.open &&
+          e.detail === 0 &&
+          ['KeyE', 'KeyF', 'KeyG', 'Gear'].includes(key)
+        )
+          activate();
+      };
       btn.onpointerdown = (e) => {
+        if (this.open || this.combat.gameOver) return;
         e.preventDefault();
         btn.setPointerCapture(e.pointerId);
         this.cursor = undefined;
-        if (key === 'KeyE') use();
-        else keys.add(key);
-        this.wake();
+        if (!['Gear', 'KeyE', 'KeyF'].includes(key)) keys.add(key);
+        activate();
       };
       btn.onpointerup =
         btn.onpointercancel =
@@ -292,46 +482,75 @@ class Isles extends Phaser.Scene {
             keys.delete(key);
           };
     }
-    this.draw(0);
+    this.draw();
+  }
+  restart() {
+    this.state = fresh(this.state.stamps);
+    this.combat = freshCombat(this.combat.inventory);
+    this.combat.weapon = 'pistol';
+    this.crashes = new Crashes();
+    this.street = createStreet(streetRoutes);
+    for (const sprite of this.cars) sprite.destroy();
+    this.cars.length = 0;
+    for (const view of this.residents.values()) view.destroy();
+    this.residents.clear();
+    this.tipRemaining = 0;
+    this.remainder = 0;
+    this.hasDriven = false;
+    this.attack = undefined;
+    this.cursor = undefined;
+    el('game-over').hidden = true;
+    el('touch').inert = false;
+    el<HTMLButtonElement>('help').disabled = false;
+    this.close();
+    this.center();
+    this.draw();
+  }
+  showGameOver() {
+    keys.clear();
+    this.queued = undefined;
+    this.attack = undefined;
+    this.cursor = undefined;
+    this.tipRemaining = 0;
+    el('game-over').hidden = false;
+    el('touch').inert = true;
+    el<HTMLButtonElement>('help').disabled = true;
+    // A held brake key must not activate retry on keyup.
+    el('game-over').focus({ preventScroll: true });
   }
   center() {
     const s = this.state;
-    const p = s.driving ? s.car : s.person;
+    const p = this.sea ?? (s.driving ? s.car : s.person);
     this.cameras.main.centerOn(p.x, p.y);
+    this.updateChunks();
   }
-  save(restart = false) {
+  save() {
     try {
-      // A deliberate restart replaces the currently stored run, even from an older tab.
-      if (restart)
-        this.replacesRun = readProgress(localStorage)?.run ?? this.replacesRun;
-      const saved = saveProgress(
-        localStorage,
-        this.state,
-        this.saveRun,
-        this.replacesRun,
-      );
-      if (saved) this.replacesRun = undefined;
-      el('save-status').textContent = saved
-        ? 'Checkpoint saved on this browser'
-        : 'Another tab restarted the chapter · refresh to load its checkpoint';
+      storeNotes(localStorage, this.state.stamps);
+      el('save-status').textContent = 'Field notes saved on this browser';
     } catch {
       el('save-status').textContent =
-        'Storage unavailable · checkpoint lasts for this session';
+        'Storage unavailable · field notes last for this session';
     }
   }
   wake() {
     if (this.open || document.hidden) return;
     this.idleMs = 0;
+    clearTimeout(this.ambientTimer);
     if (!this.game.loop.running) {
       this.game.loop.resetDelta();
       this.game.loop.wake();
     }
   }
+  sleep() {
+    clearTimeout(this.ambientTimer);
+    this.game.loop.sleep();
+  }
   close() {
     this.open = false;
     el('modal').hidden = true;
     keys.clear();
-    this.queued = false;
+    this.queued = undefined;
     el('game').focus({ preventScroll: true });
     this.wake();
   }
@@ -347,67 +566,301 @@ class Isles extends Phaser.Scene {
       'aria-label',
       'Rattlechain Isles. Walk with WASD or arrows. ' +
         tip +
-        ' E to interact; Escape for the Field Guide.',
+        ' F to enter or exit vehicles, E for field notes or the garage, G to attack; Escape for the Field Guide.',
     );
     el('dialog-body').textContent =
-      'Walk with WASD or arrows. Press E near Sunday Best to get in. ' +
+      'Walk with WASD or arrows. Press F beside any vehicle to get in. Taking an occupied vehicle pulls its driver out; they may fight, chase or flee. ' +
       tip +
-      ' Cross either bridge, brake in the striped bay and press E to deliver.';
+      ' Stop and press F to get out, even with blocked doors. Crashes damage both vehicles; at zero body condition a vehicle catches fire. You have ' +
+      escapeSeconds +
+      ' seconds to escape. Press F or tap Vehicle even while moving; staying inside ends the run. Moving cars can knock people down. On foot: Shift to run, 1 fists, 2 club, 3 pistol once collected (Gear on touchscreens). G attacks ahead; click or tap to aim and attack. Walk over cash from fallen residents or sidearms from officers. The first sidearm equips automatically; each carries eight rounds. Press E or tap Use at marked places. The coast chart shows your position and parked car.';
   }
-  dialog(done: boolean) {
+  pausePlay() {
     this.open = true;
     this.cursor = undefined;
+    this.attack = undefined;
     keys.clear();
-    this.queued = false;
+    this.queued = undefined;
     this.remainder = 0;
-    el('dialog-label').textContent = done
-      ? 'SHOW OF HANDS  /  SIGNED RELEASE NO. 009'
-      : 'SUNDRIFT COUNTY  /  FIELD GUIDE';
-    el('dialog-title').textContent = done
-      ? 'Gullwing is yours.'
-      : 'Island field guide';
-    el('drive-setting').hidden = done;
-    if (done)
-      el('dialog-body').textContent =
-        'Lot Lizard complete. Romy Pike signed Sunday Best into Gullwing Garage. The ledger shows two deposits for Lot 09, both in Kit’s handwriting. Keep the keys: return to the yard office to call the coupe home, or collect the three field notes on the chart.';
-    else this.controlsCopy();
-    el('resume').textContent = done ? 'Keep exploring' : 'Resume';
-    el('restart').textContent = done ? 'Run it again' : 'Restart job';
-    el('checkpoint').hidden = done;
+    this.sleep();
+  }
+  dialog() {
+    if (this.combat.gameOver) return;
+    this.pausePlay();
+    this.refreshGuide();
+    el('modal').hidden = false;
+    el('resume').focus({ preventScroll: true });
+  }
+  refreshGuide() {
+    el('sea-journal').textContent = this.sea
+      ? brief(this.sea)[2]
+      : this.logbook.leg === 'complete'
+        ? '✓ Marl brought home · free roam'
+        : this.logbook.leg === 'splash1'
+          ? 'Romy and Kit crew a skiff off Pelican.'
+          : 'Checkpoint: ' + targetNames[this.logbook.leg];
+    el('sea-switch').textContent = this.sea
+      ? 'Go ashore · keep checkpoint'
+      : this.logbook.leg === 'complete'
+        ? 'Replay Glass Tide'
+        : 'Take the helm';
     el('field-notes').textContent = sights
       .map((b) => (this.state.stamps.includes(b.id) ? '✓ ' : '◇ ') + b.name)
       .join('   /   ');
+    const atlas = el<HTMLCanvasElement>('atlas').getContext('2d')!;
     paintChart(
-      el<HTMLCanvasElement>('atlas').getContext('2d')!,
+      atlas,
       true,
       this.state.driving ? this.state.car : this.state.person,
       this.state.stamps,
     );
-    el('modal').hidden = false;
-    el('resume').focus({ preventScroll: true });
-    this.game.loop.sleep();
+    if (this.sea) {
+      paintChart(atlas, true, this.sea, this.state.stamps);
+      plotBeacon(atlas, seaFocus(this.sea, sound));
+      return;
+    }
   }
-  update(time: number, ms: number) {
+  saveVoyage() {
+    if (this.voyageReplay) return;
+    try {
+      saveSea(localStorage, this.logbook);
+    } catch {
+      /* Session-only checkpoint. */
+    }
+  }
+  leaveSound(finished: boolean) {
+    const wasReplay = this.voyageReplay;
+    this.logbook = {
+      leg: wasReplay ? 'complete' : this.sea!.leg,
+      ashore: true,
+    };
+    this.saveVoyage();
+    this.voyageReplay = false;
+    this.sea = undefined;
+    this.tideView.hide();
+    this.chartKey = '';
+    el('touch').classList.remove('at-sea');
+    this.controlsCopy();
+    if (finished) {
+      if (this.state.driving) this.state.car.v = 0;
+      this.state.driving = false;
+      this.state.person = { ...sound.homeLand };
+      this.state.note =
+        'MISSION PASSED · Glass Tide — Kit brings the skiff in. Marl and Romy are home. The coast is yours.';
+    }
+    this.center();
+    this.close();
+    this.draw();
+  }
+  switchCoast() {
+    if (this.sea) {
+      this.leaveSound(false);
+      return;
+    }
+    this.voyageReplay = this.logbook.leg === 'complete';
+    this.sea = openTide(
+      this.voyageReplay ? 'splash1' : this.logbook.leg,
+      sound,
+    );
+    this.logbook = { leg: this.sea.leg, ashore: false };
+    this.saveVoyage();
+    this.attack = undefined;
+    this.cursor = undefined;
+    this.center();
+    this.close();
+    this.draw();
+  }
+  updateSea(time: number, ms: number) {
+    const s = this.sea!;
+    const old = s.leg;
+    if (this.queued === 'use') useTide(s, sound);
+    this.queued = undefined;
+    const i = {
+      x: Number(held('KeyD', 'ArrowRight')) - Number(held('KeyA', 'ArrowLeft')),
+      y: Number(held('KeyS', 'ArrowDown')) - Number(held('KeyW', 'ArrowUp')),
+      brake: held('Space'),
+      run: held('ShiftLeft', 'ShiftRight'),
+    };
+    const terrain = {
+      water: openWater,
+      foot: walkable,
+      sky: (p: Point) =>
+        p.x > 12 && p.x < WIDTH - 12 && p.y > NORTH + 12 && p.y < SOUTH - 12,
+    };
+    this.remainder += Math.min(ms / 1000, 0.15);
+    while (this.remainder >= fixed) {
+      sail(
+        s,
+        { ...i, shoot: !!this.attack || held('KeyG'), aim: this.attack?.aim },
+        fixed,
+        sound,
+        terrain,
+      );
+      this.attack = undefined;
+      this.remainder -= fixed;
+    }
+    if (s.leg === 'complete') {
+      this.leaveSound(true);
+      return;
+    }
+    if (old !== s.leg) {
+      this.logbook = { leg: s.leg, ashore: false };
+      this.saveVoyage();
+    }
+    this.cameras.main.centerOn(s.x, s.y);
+    this.updateChunks();
+    this.updateWater(time, reducedMotion.matches);
+    this.drawSea(s);
+    const waiting =
+      s.working ||
+      (s.leg === 'yard' &&
+        (s.duel.pops.length > 0 || dist(s, seaFocus(s, sound)) < 133)) ||
+      held('KeyG') ||
+      s.duel.reload > 0 ||
+      !!s.duel.flash ||
+      s.work > 0 ||
+      s.speed > 1 ||
+      i.x ||
+      i.y ||
+      s.trail.length > 5 ||
+      (!s.dropped && s.leg.startsWith('splash')) ||
+      s.age < 5;
+    this.idleMs = waiting ? 0 : this.idleMs + ms;
+    if (this.idleMs > 1000) {
+      this.sleep();
+      if (!reducedMotion.matches && this.idleMs < 60000)
+        this.ambientTimer = window.setTimeout(() => {
+          if (!this.open && !document.hidden && !this.game.loop.running)
+            this.game.loop.tick();
+        }, 125);
+    }
+  }
+  drawSea(s: Tide) {
+    this.person.hide();
+    this.label.setVisible(false);
+    this.effects.clear();
+    this.tideView.draw(s, sound, reducedMotion.matches);
+    const [kicker, title, objective, speaker, line] = brief(s),
+      goal = seaFocus(s, sound),
+      use = contextUse(s, sound);
+    const touch = el('touch');
+    touch.classList.add('at-sea');
+    touch.classList.toggle('in-car', !walking(s.leg));
+    el('touch-use').hidden = !use;
+    el('driving-tip').hidden = true;
+    const hint = 'WASD / arrows steer · Space slows · Esc for free roam';
+    setText(el('hud-kicker'), 'GLASS TIDE · ' + kicker);
+    setText(el('hud-title'), title);
+    setText(hud.objective, (use ? 'E / Use: ' + use + '. ' : '') + objective);
+    setText(hud.speaker, speaker);
+    setText(hud.line, line);
+    setText(
+      hud.mode,
+      walking(s.leg)
+        ? 'ROMY · PISTOL'
+        : s.leg === 'flight'
+          ? 'FLOATPLANE · ROMY'
+          : 'SKIFF · ROMY + KIT · PISTOL',
+    );
+    setText(
+      hud.speed,
+      s.leg === 'yard'
+        ? String(s.duel.hearts) + '/3'
+        : String(Math.round(s.speed * 0.23)).padStart(2, '0'),
+    );
+    setText(
+      hud.unit,
+      s.leg === 'yard' ? 'HEARTS' : walking(s.leg) ? 'MPH' : 'KTS',
+    );
+    setText(
+      hud.wallet,
+      s.leg === 'yard'
+        ? s.duel.reload
+          ? 'RELOADING'
+          : 'PISTOL ' + s.duel.shots + '/6'
+        : s.leg === 'flight' || s.leg === 'escort'
+          ? 'PILOT SAFE'
+          : s.leg.startsWith('splash') || s.leg === 'meeting'
+            ? 'HOLD ' + cargo(s.leg) + '/3'
+            : 'DEAL VOID',
+    );
+    setText(
+      hud.place,
+      walking(s.leg)
+        ? 'Old Spool Cay'
+        : s.leg === 'flight'
+          ? 'Rattlechain Airspace'
+          : 'Rattlechain Sound',
+    );
+    setText(
+      hud.range,
+      targetNames[s.leg].toUpperCase() +
+        ' / ' +
+        Math.round(dist(s, goal) / 4) +
+        ' YD',
+    );
+    setText(el('drive-keys'), 'WASD / ARROWS');
+    setText(
+      el('drive-caption'),
+      s.leg === 'yard'
+        ? 'Walk · G fires'
+        : walking(s.leg)
+          ? 'Walk · E to help'
+          : 'Steer · Space slows',
+    );
+    const aria = 'Glass Tide. ' + hint + '. E or Use interacts.';
+    if (el('game').getAttribute('aria-label') !== aria)
+      el('game').setAttribute('aria-label', aria);
+    setText(
+      el('dialog-body'),
+      hint +
+        '. Dock on Old Spool Cay and defeat all four Reel Rats. G / Attack fires your pistol ahead; click or tap a rival to aim. The six-shot mission magazine refills automatically. E / Use helps Marl, boards and lands. Going ashore keeps the current checkpoint.',
+    );
+    const key = [
+      Math.round(s.x / 3),
+      Math.round(s.y / 3),
+      s.leg,
+      Math.round(s.a * 12),
+    ].join(':');
+    if (this.chartKey !== key) {
+      this.chartKey = key;
+      soundChart(mini, s, sound);
+    }
+  }
+  update(_time: number, ms: number) {
     if (this.open || document.hidden) return;
+    if (this.sea) {
+      this.updateSea(_time, ms);
+      return;
+    }
     const s = this.state;
-    if (this.queued) {
-      this.queued = false;
-      const before = s.stage;
+    if (!this.combat.gameOver && this.queued) {
+      const action = this.queued;
+      this.queued = undefined;
+      const wasDriving = s.driving;
       const n = s.stamps.length;
-      if (interact(s)) this.cursor = undefined;
-      if (s.stage !== before || s.stamps.length !== n) this.save();
-      if (before === 'pickup' && s.driving) this.tipRemaining = 10;
-      if (!s.driving) this.tipRemaining = 0;
-      if (before !== 'done' && s.stage === 'done') {
-        this.draw(time);
-        this.dialog(true);
-        return;
+      if (
+        playerCanAct(this.combat) &&
+        (action === 'vehicle'
+          ? toggleVehicle(s, this)
+          : interact(s, this.occupied))
+      ) {
+        this.cursor = undefined;
+        this.attack = undefined;
       }
+      if (s.stamps.length !== n) this.save();
+      if (!wasDriving && s.driving && !this.hasDriven) {
+        this.tipRemaining = 10;
+        this.hasDriven = true;
+      }
+      if (!s.driving) this.tipRemaining = 0;
+      if (this.open) return;
     }
     const i = {
       x: Number(held('ArrowRight', 'KeyD')) - Number(held('ArrowLeft', 'KeyA')),
       y: Number(held('ArrowDown', 'KeyS')) - Number(held('ArrowUp', 'KeyW')),
       brake: held('Space'),
+      run: held('ShiftLeft', 'ShiftRight'),
       mode: this.driveMode,
       aim:
         s.driving && this.driveMode === 'cursor' && this.cursor
@@ -418,11 +871,43 @@ class Isles extends Phaser.Scene {
             )
           : undefined,
     };
-    this.remainder += Math.min(ms / 1000, 0.1);
+    const pockets = this.combat.inventory;
+    const { cash, rounds } = pockets;
+    this.remainder += Math.min(ms / 1000, 0.15);
     while (this.remainder >= fixed) {
-      step(s, i, fixed);
+      const attempted = playerCanAct(this.combat)
+        ? step(s, i, fixed, this.occupied)
+        : undefined;
+      stepCombat(
+        this.combat,
+        s,
+        this.street.people,
+        {
+          attack: !s.driving && (!!this.attack || held('KeyG')),
+          aim: this.attack?.aim,
+        },
+        fixed,
+        this.combatGround,
+      );
+      this.attack = undefined;
+      const alreadyOver = this.combat.gameOver;
+      this.crashes.step(s, this, attempted, this.cameras.main.worldView);
+      if (!alreadyOver && this.combat.gameOver) this.showGameOver();
+      stepStreet(this.street, fixed, s, this.busy, this.cameras.main.worldView);
       this.tipRemaining = Math.max(0, this.tipRemaining - fixed);
       this.remainder -= fixed;
+    }
+    if (pockets.cash !== cash || pockets.rounds !== rounds) {
+      try {
+        this.savedPockets = storeInventory(
+          localStorage,
+          this.savedPockets,
+          pockets,
+        );
+        Object.assign(pockets, this.savedPockets);
+      } catch {
+        /* Keep pockets for this session. */
+      }
     }
     const p = s.driving ? s.car : s.person,
       cam = this.cameras.main;
@@ -440,34 +925,191 @@ class Isles extends Phaser.Scene {
         follow,
       ),
     );
-    this.draw(time);
-    // Leave the final canvas on screen once input, the tip and camera easing settle.
+    this.updateChunks();
+    this.updateWater(_time, reducedMotion.matches);
+    this.draw();
+    // At rest the entire island shares one low-rate clock, not one timer per actor.
     this.idleMs =
-      i.x || i.y || s.car.v || this.tipRemaining ? 0 : this.idleMs + ms;
-    if (this.idleMs > 1000) this.game.loop.sleep();
+      i.x ||
+      i.y ||
+      s.car.v ||
+      held('KeyG') ||
+      (!this.combat.gameOver && !playerCanAct(this.combat)) ||
+      this.combat.effects.length ||
+      (!this.combat.gameOver && this.combat.residents.size) ||
+      s.cars.some(burning) ||
+      this.street.vehicles.some(burning)
+        ? 0
+        : this.idleMs + ms;
+    if (this.idleMs > 1000) {
+      this.sleep();
+      if (
+        ((!reducedMotion.matches && !this.combat.gameOver) ||
+          this.tipRemaining > 0 ||
+          this.street.wrecks.length > 0) &&
+        this.idleMs < 60_000
+      )
+        this.ambientTimer = window.setTimeout(() => {
+          if (!this.open && !document.hidden && !this.game.loop.running)
+            this.game.loop.tick();
+        }, 125);
+    }
   }
-  draw(time: number) {
+  draw() {
+    if (this.sea) {
+      this.drawSea(this.sea);
+      return;
+    }
     const tip = el('driving-tip');
     const hideTip = this.tipRemaining <= 0;
     if (tip.hidden !== hideTip) tip.hidden = hideTip;
     const s = this.state,
       p = s.driving ? s.car : s.person,
-      t = target(s),
-      use = prompt(s);
-    this.car
-      .setPosition(s.car.x, s.car.y)
-      .setFrame(carFrame(s.car.a))
-      .setDepth(s.car.y);
-    this.person
-      .setPosition(s.person.x, s.person.y)
-      .setFlipX(Math.cos(s.facing) > 0)
-      .setDepth(s.person.y)
-      .setVisible(!s.driving);
+      t = s.driving || wrecked(s.car) ? undefined : s.car,
+      canAct = playerCanAct(this.combat),
+      use = canAct ? prompt(s, this.occupied) : '',
+      vehicle = canAct ? vehiclePrompt(s, this.street) : '';
+    const touch = el('touch');
+    if (touch.classList.contains('in-car') !== s.driving)
+      touch.classList.toggle('in-car', s.driving);
+    el('touch-use').hidden = !use;
+    for (const [i, car] of s.cars.entries()) {
+      const sprite =
+        this.cars[i] ??
+        (this.cars[i] = this.add.image(
+          0,
+          0,
+          car.kind === 'coupe' ? 'coupe' : 'traffic:' + car.kind,
+          0,
+        ));
+      sprite
+        .setVisible(!wrecked(car))
+        .setPosition(car.x, car.y)
+        .setFrame(carFrame(car.a))
+        .setDepth(car.y);
+    }
+    const playerPose = combatPose(this.combat);
+    if (s.driving || this.combat.gameOver) this.person.hide();
+    else
+      this.person.draw(
+        s.person.x,
+        s.person.y,
+        playerPose?.facing ?? s.facing,
+        playerPose,
+        held('ShiftLeft', 'ShiftRight'),
+      );
+    const viewport = this.cameras.main.worldView;
+    this.traffic.draw(this.street, viewport);
+    this.wreckView.draw(this.street.wrecks, viewport, reducedMotion.matches);
+    const foreground: Point[] = [];
+    for (const car of s.cars)
+      if (!wrecked(car) && inStreetView(car, viewport)) foreground.push(car);
+    for (const w of this.street.wrecks)
+      if (inStreetView(w, viewport)) foreground.push(w);
+    this.liveIds.clear();
+    for (const p of this.street.people) {
+      this.liveIds.add(p.id);
+      let view = this.residents.get(p.id);
+      if (!inStreetView(p, viewport)) {
+        if (view?.sprite.visible) view.hide();
+        continue;
+      }
+      if (!view) {
+        view = new CharacterView(this, residentLook(p.id, p.role));
+        this.residents.set(p.id, view);
+      }
+      const pose = combatPose(this.combat, p.id);
+      view.draw(p.x, p.y, pose?.facing ?? p.facing, pose, p.speed > 50);
+      foreground.push(p);
+    }
+    for (const [id, view] of this.residents) {
+      if (this.liveIds.has(id)) continue;
+      view.destroy();
+      this.residents.delete(id);
+    }
+    for (const v of this.street.vehicles)
+      if (inStreetView(v, viewport)) foreground.push(v);
+    this.effects.clear();
+    for (const item of this.combat.drops) {
+      if (!inStreetView(item, viewport)) continue;
+      const { x, y } = item;
+      const cash = item.kind === 'cash';
+      const ink = cash ? 0x9fe3ad : 0xffc67c;
+      this.effects
+        .fillStyle(0x1a302d, 0.9)
+        .fillEllipse(x, y - 3, 22, 14)
+        .lineStyle(1, ink)
+        .strokeEllipse(x, y - 3, 22, 14);
+      if (cash) {
+        this.effects
+          .fillStyle(ink)
+          .fillRect(x - 6, y - 6, 12, 6)
+          .fillStyle(0x39846d)
+          .fillRect(x - 1, y - 6, 3, 6);
+      } else {
+        this.effects
+          .fillStyle(ink)
+          .fillRect(x - 6, y - 7, 12, 3)
+          .fillRect(x - 5, y - 4, 4, 5);
+      }
+    }
+    for (const c of [...s.cars, ...this.street.vehicles]) {
+      if (!c.damage || wrecked(c) || !inStreetView(c, viewport)) continue;
+      const a = 'facing' in c ? c.facing : c.a;
+      const x = c.x + 12 * Math.cos(a),
+        y = c.y + 10 * Math.sin(a) - 7;
+      this.effects
+        .lineStyle(2, 0x463c3a)
+        .lineBetween(x - 3, y - 1, x + 2, y + 2);
+      if (c.damage < 50) continue;
+      const time = reducedMotion.matches
+        ? 0.4
+        : Math.floor(this.combat.time * 12) / 12;
+      if (burning(c)) {
+        drawFire(this.effects, c, a, time);
+        continue;
+      }
+      const drift = Math.max(
+        -16,
+        Math.min(16, ('speed' in c ? c.speed : c.v) * 0.13),
+      );
+      drawSmoke(
+        this.effects,
+        { x, y },
+        time + (c.id.length % 5) / 5,
+        c.damage >= 75,
+        -Math.cos(a) * drift,
+        -Math.sin(a) * drift,
+      );
+    }
+    for (const e of this.combat.effects) {
+      if (e.kind === 'blast') {
+        const phase = Math.min(1, 1 - e.life / 0.7);
+        const x = e.to.x,
+          y = e.to.y - 6;
+        this.effects
+          .fillStyle(0x444751, 1 - phase)
+          .fillCircle(x, y - phase * 16, 10 + phase * 17);
+        this.effects
+          .lineStyle(4, 0xef8d4b, 1 - phase)
+          .strokeCircle(x, y, 8 + phase * 30);
+        this.effects
+          .fillStyle(0xffdb7f, (1 - phase) ** 2)
+          .fillCircle(x, y, 6 + phase * 13);
+      } else if (e.kind === 'trace')
+        this.effects
+          .lineStyle(2, 0xffeaa4, Math.min(0.9, e.life * 8))
+          .lineBetween(e.from.x, e.from.y - 8, e.to.x, e.to.y - 8);
+      else
+        this.effects
+          .lineStyle(2, 0xffba74, Math.min(1, e.life * 10))
+          .strokeCircle(e.to.x, e.to.y - 8, 3 + (0.15 - e.life) * 28);
+    }
     let count = 0;
     for (const b of scenery) {
       if (
-        !covers(b, s.car, 24, 28) &&
-        (s.driving || !covers(b, s.person, 6, 25))
+        (s.driving || !covers(b, s.person, 6, 30)) &&
+        !foreground.some((a) => covers(b, a, 25, 32))
       )
         continue;
       const sprite =
@@ -485,45 +1127,69 @@ class Isles extends Phaser.Scene {
     }
     for (let n = count; n < this.occluders.length; n++)
       this.occluders[n].setVisible(false);
-    const g = this.signal;
-    g.clear();
     this.label.setVisible(false);
-    if (t) {
-      const bob = 3 * Math.sin(time / 280);
-      g.lineStyle(1.4, 0xffe1a1, 0.78);
-      g.strokeEllipse(t.x, t.y + 5, 48 + bob, 27 + bob);
-      const y = t.y - 27 + bob;
-      g.fillStyle(0x243d36, 0.95);
-      g.fillTriangle(t.x - 6, y - 8, t.x + 6, y - 8, t.x, y + 2);
-      g.fillStyle(0xffc678);
-      g.fillTriangle(t.x - 4, y - 7, t.x + 4, y - 7, t.x, y - 1);
-    }
-    if (use || (!s.driving && t)) {
-      const b = use ? p : t!;
-      const hint = use ? 'E  ' + use.toUpperCase() : targetName(s);
+    if (vehicle || use) {
       this.label
-        .setText(hint)
-        .setPosition(b.x, b.y - 39)
+        .setText(
+          [vehicle && 'F  ' + vehicle, use && 'E  ' + use]
+            .filter(Boolean)
+            .join('\n')
+            .toUpperCase(),
+        )
+        .setPosition(p.x, p.y - 39)
         .setVisible(true);
     }
-    setText(hud.objective, objective(s));
-    const beat = beats[s.stage];
-    setText(hud.beat, beat.tag);
-    setText(hud.speaker, s.note ? 'ISLAND NOTE' : beat.speaker);
-    setText(hud.line, s.note || beat.line);
+    setText(el('hud-kicker'), 'SUNDRIFT COUNTY · FREE ROAM');
+    setText(el('hud-title'), placeName(p));
+    setText(
+      hud.objective,
+      this.combat.gameOver
+        ? 'Romy was still inside when the vehicle exploded.'
+        : s.driving && s.car.explodesAt !== undefined
+          ? 'Vehicle on fire! ' +
+            Math.max(1, Math.ceil(s.car.explodesAt - this.combat.time)) +
+            's — press F or tap Vehicle to bail out.'
+          : playerCanAct(this.combat)
+            ? objective(s, this.occupied)
+            : 'Knocked down. Catch your breath to get back up.',
+    );
+    setText(hud.speaker, s.note ? 'ISLAND NOTE' : 'TIDEWIRE FM');
+    setText(
+      hud.line,
+      s.note ||
+        'No tolls today. Just salt on the radio and a full tank at Pelican.',
+    );
     setText(hud.place, placeName(p));
-    setText(hud.mode, s.driving ? 'SUNDAY BEST' : 'ON FOOT');
+    const { cash, hasPistol, rounds } = this.combat.inventory;
+    setText(
+      hud.wallet,
+      '$' + cash + (hasPistol ? '  /  ' + rounds + ' RDS' : ''),
+    );
+    setText(
+      hud.mode,
+      s.driving
+        ? carName(s.car.kind).toUpperCase() +
+            ' · BODY ' +
+            (100 - (s.car.damage ?? 0)) +
+            '%'
+        : 'ON FOOT · ' + this.combat.weapon.toUpperCase(),
+    );
+    setText(hud.unit, s.driving ? 'MPH' : 'HP');
     setText(
       hud.speed,
-      String(s.driving ? Math.round(Math.abs(s.car.v) * 0.23) : 0).padStart(
-        2,
-        '0',
-      ),
+      String(
+        s.driving
+          ? Math.round(Math.abs(s.car.v) * 0.23)
+          : this.combat.player.hp,
+      ).padStart(2, '0'),
     );
     setText(
       hud.range,
       t
-        ? targetName(s) + ' / ' + Math.round(dist(p, t) / 4) + ' YD'
+        ? carName(t.kind).toUpperCase() +
+            ' / ' +
+            Math.round(dist(p, t) / 4) +
+            ' YD'
         : 'FREE ROAM',
     );
     const angle = s.driving ? s.car.a : s.facing;
@@ -539,7 +1205,7 @@ class Isles extends Phaser.Scene {
     mini.drawImage(baseMap, 0, 0);
     if (t) {
       const x = t.x * mx,
-        y = t.y * my;
+        y = (t.y - NORTH) * my;
       mini.fillStyle = '#ffcb7f';
       mini.beginPath();
       mini.moveTo(x, y - 5);
@@ -549,7 +1215,7 @@ class Isles extends Phaser.Scene {
       mini.fill();
     }
     mini.save();
-    mini.translate(p.x * mx, p.y * my);
+    mini.translate(p.x * mx, (p.y - NORTH) * my);
     mini.rotate(angle);
     mini.strokeStyle = '#172e31';
     mini.lineWidth = 1.5;
@@ -572,6 +1238,7 @@ new Phaser.Game({
   scene: Isles,
   scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
   render: { pixelArt: true },
+  fps: { limit: 50, smoothStep: false },
   audio: { noAudio: true },
   banner: false,
 });

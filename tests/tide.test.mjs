@@ -17,7 +17,7 @@ import {
 } from '../src/tideRun.ts';
 import { openWater, walkable, WIDTH, NORTH, SOUTH } from '../src/world.ts';
 import { starterPockets } from '../src/inventory.ts';
-import { fire, remaining } from '../src/spoolYard.ts';
+import { fire, remaining, tickYard, yard } from '../src/spoolYard.ts';
 const terrain = {
   water: openWater,
   foot: walkable,
@@ -25,6 +25,19 @@ const terrain = {
 };
 const still = { x: 0, y: 0, brake: true, run: false };
 const tick = (s, i = still) => sail(s, i, 1 / 60, sound, terrain);
+test('Reel Store stops both pistol flashes and incoming sparks', () => {
+  const romy = { x: 2210, y: 1071 },
+    rival = { x: 2210, y: 1117 };
+  const f = yard([rival]);
+  fire(f, romy, Math.PI / 2, rival);
+  assert.equal(f.rats[0].hp, 2);
+  assert.equal(f.flash.to.y, 1078);
+  f.pops.push({ ...rival, vx: 0, vy: -54, life: 2.5 });
+  for (let i = 0; i < 60; i++)
+    tickYard(f, romy, 1 / 60, i / 60, true, () => false);
+  assert.equal(f.hearts, 3);
+  assert.equal(f.pops.length, 0);
+});
 const store = (seed = {}) => ({
   data: { ...seed },
   getItem(key) {

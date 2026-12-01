@@ -1,4 +1,5 @@
-import type { Point } from './world.ts';
+import { buildings, type Point } from './world.ts';
+import { clearLength } from './combat.ts';
 
 export type Rat = Point & {
   origin: Point;
@@ -76,20 +77,23 @@ export function fire(
         if (!r.hp) return false;
         const dx = r.x - p.x,
           dy = r.y - p.y;
-        const forward = dx * dir.x + dy * dir.y,
+        const d = distance(r, p),
+          forward = dx * dir.x + dy * dir.y,
           across = Math.abs(dx * dir.y - dy * dir.x);
         return (
           forward >= -4 &&
-          distance(r, p) <= 155 &&
-          across <= (aim ? 14 : 20 + forward * 0.36)
+          d <= 155 &&
+          across <= (aim ? 14 : 20 + forward * 0.36) &&
+          clearLength(p, Math.atan2(dy, dx), d, buildings) >= d
         );
       })
     : [];
   hits.sort((r, s) => distance(r, aim ?? p) - distance(s, aim ?? p));
   const foe = hits[0];
+  const reach = foe ? 0 : clearLength(p, a, 147, buildings);
   const to = foe
     ? { x: foe.x, y: foe.y }
-    : { x: p.x + dir.x * 147, y: p.y + dir.y * 147 };
+    : { x: p.x + dir.x * reach, y: p.y + dir.y * reach };
   f.flash = { from: { x: p.x, y: p.y }, to, t: 0.16 };
   if (foe) {
     foe.hp--;
@@ -133,6 +137,11 @@ export function tickYard(
     });
   }
   for (const pop of f.pops) {
+    const step = Math.hypot(pop.vx, pop.vy) * dt;
+    if (clearLength(pop, Math.atan2(pop.vy, pop.vx), step, buildings) < step) {
+      pop.life = 0;
+      continue;
+    }
     pop.x += pop.vx * dt;
     pop.y += pop.vy * dt;
     pop.life -= dt;

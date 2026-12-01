@@ -136,7 +136,7 @@ const along = (p: Point, a: number, d: number): Point => ({
 
 // Clip the ray to the first building. Walking restrictions (e.g. water)
 // are not cover, and a thin wall between fixed ticks is still solid.
-function clearLength(
+export function clearLength(
   p: Point,
   angle: number,
   length: number,

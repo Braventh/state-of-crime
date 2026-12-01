@@ -32,7 +32,7 @@ Injured residents can get back up, but at zero HP they fall and disappear after 
 
 Taking an occupied vehicle pulls its driver out. Some fight back, some chase, and others flee. If your vehicle is wedged, stop and press **F** (or tap **Vehicle**): Romy looks for clear footing beyond the blocked doors without moving the vehicle or resetting your field notes. Empty vehicles stay where you park them until you return to Pelican.
 
-Turns are tighter at low speed and wider at high speed. Press the opposite direction for a tight U-turn instead of a wide arc. The default needs no mouse. Optional **Cursor steering** in the Field Guide uses W/Up to drive toward the pointer, S/Down to brake and reverse, and A/D for manual steering. The preference is remembered on this browser.
+Keep right on two-way bridges: for Bottle Strait eastbound, use the lane south of the center stripe. A car left in the opposite lane can hold up the queue; get back in and pull clear to let it move. Turns are tighter at low speed and wider at high speed. Press the opposite direction for a tight U-turn instead of a wide arc. The default needs no mouse. Optional **Cursor steering** in the Field Guide uses W/Up to drive toward the pointer, S/Down to brake and reverse, and A/D for manual steering. The preference is remembered on this browser.
 
 Refresh or choose **Return to Pelican** to start beside the coupe. Landmarks already discovered are remembered locally. A save from the parked Lot Lizard chapter contributes valid field notes only: its stage and checkpoint never resume the mission, and the original save is left intact.
 

@@ -342,8 +342,15 @@ const hallLoop: Pair[] = [
   [7100, 270],
   [7100, 440],
 ];
+// The regional services turn separately, even when they advance off camera.
+const ferryApron: Pair[] = [
+  [4290, 900],
+  [4290, 860],
+  [4270, 860],
+  [4270, 900],
+];
 const strandService: Pair[] = [
-  [4180, 900],
+  ferryApron[3],
   [5230, 900],
   [5230, 700],
   [7100, 700],
@@ -352,9 +359,7 @@ const strandService: Pair[] = [
   [5910, 700],
   [5230, 700],
   [5230, 900],
-  [4240, 900],
-  [4240, 826],
-  [4180, 826],
+  ...ferryApron.slice(0, -1),
 ];
 function segments(route: Pair[], width: number): Box[] {
   return route.slice(1).map(([x, y], i) => {
@@ -372,14 +377,7 @@ export const roads = [
     segments(ring(p), roadWidth),
   ),
   ...segments(highway, roadWidth),
-  ...segments(
-    [
-      [4180, 826],
-      [4240, 826],
-      [4240, 900],
-    ],
-    roadWidth,
-  ),
+  ...segments(ferryApron, roadWidth),
   ...[
     strandApproach,
     strandLoop,
@@ -515,7 +513,7 @@ const coastRun: Pair[] = [
   [eastX, 775],
 ];
 export const streetRoutes = {
-  // Separate services meet at the ferry; the quayside return stays clear.
+  // Separate turnarounds keep the quayside return clear.
   lanes: [rightLane(coastRun), rightLane(strandService)],
   walks: promenades.map(points),
 };

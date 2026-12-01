@@ -783,6 +783,8 @@ export function onIsland(p: Point, b: Island, margin = 0) {
 }
 export const allDecks = [...bridges, ...newDecks];
 export function placeName(p: Point) {
+  if (inBox(p, skiffPiers.lowhook)) return skiffStops.moor.name;
+  if (inBox(p, skiffPiers.pelican)) return skiffStops.launch.name;
   for (const b of [footbridge, ...allDecks]) if (inBox(p, b)) return b.name;
   if (onIsland(p, mainland)) return mainlandDistrict(p);
   return landforms.find((b) => onIsland(p, b))?.name ?? 'Rattlechain Sound';

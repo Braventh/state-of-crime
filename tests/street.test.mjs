@@ -61,7 +61,7 @@ test('both regional circuits leave traffic gaps and mix every fleet silhouette',
   );
   assert.deepEqual(
     fleets.map((fleet) => fleet.length),
-    [17, 12],
+    [17, 11],
   );
   for (const fleet of fleets) {
     assert.deepEqual(
@@ -76,6 +76,32 @@ test('both regional circuits leave traffic gaps and mix every fleet silhouette',
       );
     }
   }
+});
+
+test('both ferry circuits clear a simultaneous arrival from outside the camera', () => {
+  const s = createStreet({ ...streetRoutes, walks: [] });
+  const isles = s.vehicles[0];
+  const strand = s.vehicles.find((car) => car.path !== isles.path);
+  s.vehicles = [isles, strand];
+  const bend = isles.path.legs.find((leg) => leg.x > 4180 && leg.y === 919);
+  const starts = [bend.start + 20, 20];
+  for (const [i, car] of s.vehicles.entries()) {
+    const along = starts[i];
+    const leg = car.path.legs.findLast((leg) => leg.start <= along);
+    Object.assign(car, {
+      along,
+      speed: car.cruise,
+      facing: leg.a,
+      x: leg.x + (along - leg.start) * leg.dx,
+      y: leg.y + (along - leg.start) * leg.dy,
+    });
+  }
+  tick(s, 360);
+  for (const [i, car] of s.vehicles.entries())
+    assert.ok(
+      car.along - starts[i] > 250,
+      car.id + ' stuck turning at the ferry',
+    );
 });
 
 test('all driving models have unique textures with the full set of headings', () => {

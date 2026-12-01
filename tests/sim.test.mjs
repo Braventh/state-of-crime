@@ -28,6 +28,14 @@ import { loadNotes, storeNotes } from '../src/exploration.ts';
 const idle = { x: 0, y: 0, brake: false };
 const tick = (s, i = idle) => step(s, i, 1 / 60);
 
+test('on-foot field notes do not depend on speed stored on a parked car', () => {
+  const s = fresh();
+  s.person = { ...sights[0] };
+  s.car.v = 160;
+  assert.equal(prompt(s), 'Read field note');
+  assert.ok(interact(s));
+});
+
 function walkTo(s, p, near = 3) {
   for (let n = 0; n < 1800; n++) {
     const dx = p.x - s.person.x,

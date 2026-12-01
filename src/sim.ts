@@ -118,7 +118,7 @@ export function objective(s: State, occupied?: Occupied) {
     : 'Explore on foot or press F beside any vehicle to drive.';
 }
 const nearbySight = (s: State) =>
-  Math.abs(s.car.v) <= 19
+  !s.driving || Math.abs(s.car.v) <= 19
     ? sights.find((b) => dist(s.driving ? s.car : s.person, b) < 40)
     : undefined;
 export function prompt(s: State, occupied?: Occupied) {

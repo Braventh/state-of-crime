@@ -723,6 +723,7 @@ class Isles extends Phaser.Scene {
     el('touch').classList.remove('at-sea');
     this.controlsCopy();
     if (finished) {
+      if (this.state.driving) this.state.car.v = 0;
       this.state.driving = false;
       this.state.person = { ...sound.homeLand };
       this.state.note =

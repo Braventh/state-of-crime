@@ -13,6 +13,7 @@ import {
   sights,
   streetRoutes,
   openWater,
+  campaignStops,
   type Point,
 } from './world.ts';
 import {
@@ -42,6 +43,24 @@ import { createWaterOverlay } from './water.ts';
 import { loadNotes, storeNotes } from './exploration.ts';
 import { loadInventory, storeInventory } from './inventory.ts';
 import { paintChart } from './chart.ts';
+import {
+  beats,
+  chapters,
+  endings,
+  freshCampaign,
+  loadCampaign,
+  saveCampaign,
+  transition,
+  type Move,
+} from './campaign.ts';
+import {
+  atStop,
+  journal,
+  plotBeacon,
+  plotLeg,
+  showStory,
+  waypoint,
+} from './storyView.ts';
 import {
   fresh,
   dist,
@@ -117,6 +136,8 @@ const drivingTips = {
 };
 class Isles extends Phaser.Scene {
   state = fresh();
+  campaign = freshCampaign();
+  tracking = true;
   hasDriven = false;
   remainder = 0;
   open = false;
@@ -151,6 +172,7 @@ class Isles extends Phaser.Scene {
   };
   busy = (id: string) => isEngaged(this.combat, id);
   label!: Phaser.GameObjects.Text;
+  yardPlaque!: Phaser.GameObjects.Text;
   occluders: Phaser.GameObjects.Image[] = [];
   preload() {
     preloadCharacters(this);
@@ -192,6 +214,7 @@ class Isles extends Phaser.Scene {
       }
     try {
       this.state = fresh(loadNotes(localStorage));
+      this.campaign = loadCampaign(localStorage);
       this.combat = freshCombat(loadInventory(localStorage));
       this.savedPockets = { ...this.combat.inventory };
     } catch {
@@ -236,6 +259,19 @@ class Isles extends Phaser.Scene {
       })
       .setOrigin(0.5, 1)
       .setDepth(HEIGHT + 2);
+    this.yardPlaque = this.add
+      .text(campaignStops.pelican.x, campaignStops.pelican.y - 26, '', {
+        fontFamily: 'monospace',
+        fontSize: '8px',
+        fontStyle: 'bold',
+        align: 'center',
+        color: '#fff1d0',
+        backgroundColor: '#254740',
+        padding: { x: 4, y: 3 },
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(HEIGHT)
+      .setVisible(false);
     this.cameras.main.setBounds(0, 0, WIDTH, HEIGHT);
     const resize = () => {
       this.cameras.main.setZoom(
@@ -335,6 +371,10 @@ class Isles extends Phaser.Scene {
       el('game').focus({ preventScroll: true }),
     );
     el('help').onclick = () => this.dialog();
+    el('tracking').onclick = () => {
+      this.tracking = !this.tracking;
+      this.refreshGuide();
+    };
     const select = el<HTMLSelectElement>('drive-mode');
     try {
       if (localStorage.getItem(drivePreference) === 'cursor')
@@ -462,6 +502,8 @@ class Isles extends Phaser.Scene {
   close() {
     this.open = false;
     el('modal').hidden = true;
+    if (el<HTMLDialogElement>('story').open)
+      el<HTMLDialogElement>('story').close();
     keys.clear();
     this.queued = undefined;
     el('game').focus({ preventScroll: true });
@@ -479,35 +521,91 @@ class Isles extends Phaser.Scene {
       'aria-label',
       'Rattlechain Isles. Walk with WASD or arrows. ' +
         tip +
-        ' F to enter or exit vehicles, E for field notes or the garage, G to attack; Escape for the Field Guide.',
+        ' F to enter or exit vehicles, E for story stops, field notes or the garage, G to attack; Escape for the Field Guide.',
     );
     el('dialog-body').textContent =
       'Walk with WASD or arrows. Press F beside any vehicle to get in. Taking an occupied vehicle pulls its driver out; they may fight, chase or flee. ' +
       tip +
       ' Stop and press F to get out, even with blocked doors. Crashes damage both vehicles; at zero body condition a vehicle catches fire. You have ' +
       escapeSeconds +
-      ' seconds to escape. Press F or tap Vehicle even while moving; staying inside ends the run. Moving cars can knock people down. On foot: Shift to run, 1 fists, 2 club, 3 pistol once collected (Gear on touchscreens). G attacks ahead; click or tap to aim and attack. Walk over cash from fallen residents or sidearms from officers. The first sidearm equips automatically; each carries eight rounds. Press E at marked places for field notes or the garage.';
+      ' seconds to escape. Press F or tap Vehicle even while moving; staying inside ends the run. Moving cars can knock people down. On foot: Shift to run, 1 fists, 2 club, 3 pistol once collected (Gear on touchscreens). G attacks ahead; click or tap to aim and attack. Walk over cash from fallen residents or sidearms from officers. The first sidearm equips automatically; each carries eight rounds. Press E or tap Use at marked places. Mint diamonds mark optional story stops; the dashed chart line suggests a route.';
   }
-  dialog() {
-    if (this.combat.gameOver) return;
+  pausePlay() {
     this.open = true;
     this.cursor = undefined;
     this.attack = undefined;
     keys.clear();
     this.queued = undefined;
     this.remainder = 0;
+    this.sleep();
+  }
+  storyPrompt() {
+    const c = this.campaign;
+    return c.stage !== 'done' &&
+      atStop(c, this.tracking, this.state.person, this.state.driving)
+      ? beats[c.stage].action
+      : '';
+  }
+  openStory() {
+    if (!this.storyPrompt()) return false;
+    this.pausePlay();
+    showStory(
+      this.campaign,
+      (move) => this.advanceStory(move),
+      () => this.close(),
+    );
+    return true;
+  }
+  advanceStory(move: Move) {
+    const next = transition(this.campaign, move);
+    if (next === this.campaign) return;
+    this.campaign = next;
+    try {
+      this.campaign = saveCampaign(localStorage, next);
+      el('campaign-save').textContent =
+        'Story checkpoint saved on this browser.';
+    } catch {
+      el('campaign-save').textContent =
+        'Storage unavailable. Story checkpoints last for this session.';
+    }
+    this.state.note = '';
+    if (this.campaign.stage === 'done')
+      showStory(
+        this.campaign,
+        () => {},
+        () => this.close(),
+      );
+    else this.close();
+    this.draw();
+  }
+  dialog() {
+    if (this.combat.gameOver) return;
+    this.pausePlay();
+    this.refreshGuide();
+    el('modal').hidden = false;
+    el('resume').focus({ preventScroll: true });
+  }
+  refreshGuide() {
+    el('journal').textContent = journal(this.campaign);
+    el('tracking').hidden = this.campaign.stage === 'done';
+    el('tracking').textContent = this.tracking
+      ? 'Hide story markers'
+      : 'Show story markers';
     el('field-notes').textContent = sights
       .map((b) => (this.state.stamps.includes(b.id) ? '✓ ' : '◇ ') + b.name)
       .join('   /   ');
+    const atlas = el<HTMLCanvasElement>('atlas').getContext('2d')!;
     paintChart(
-      el<HTMLCanvasElement>('atlas').getContext('2d')!,
+      atlas,
       true,
       this.state.driving ? this.state.car : this.state.person,
       this.state.stamps,
     );
-    el('modal').hidden = false;
-    el('resume').focus({ preventScroll: true });
-    this.sleep();
+    const target = waypoint(this.campaign, this.tracking);
+    if (target) {
+      plotLeg(atlas, this.campaign.stage);
+      plotBeacon(atlas, target);
+    }
   }
   update(_time: number, ms: number) {
     if (this.open || document.hidden) return;
@@ -521,7 +619,7 @@ class Isles extends Phaser.Scene {
         playerCanAct(this.combat) &&
         (action === 'vehicle'
           ? toggleVehicle(s, this)
-          : interact(s, this.occupied))
+          : this.openStory() || interact(s, this.occupied))
       ) {
         this.cursor = undefined;
         this.attack = undefined;
@@ -532,6 +630,7 @@ class Isles extends Phaser.Scene {
         this.hasDriven = true;
       }
       if (!s.driving) this.tipRemaining = 0;
+      if (this.open) return;
     }
     const i = {
       x: Number(held('ArrowRight', 'KeyD')) - Number(held('ArrowLeft', 'KeyA')),
@@ -639,8 +738,16 @@ class Isles extends Phaser.Scene {
       p = s.driving ? s.car : s.person,
       t = s.driving || wrecked(s.car) ? undefined : s.car,
       canAct = playerCanAct(this.combat),
-      use = canAct ? prompt(s, this.occupied) : '',
+      use = canAct ? this.storyPrompt() || prompt(s, this.occupied) : '',
       vehicle = canAct ? vehiclePrompt(s, this.street) : '';
+    const c = this.campaign;
+    const target = waypoint(c, this.tracking);
+    if (c.stage === 'done' && !this.yardPlaque.visible)
+      this.yardPlaque.setText(endings[c.ending].plaque).setVisible(true);
+    const beat = c.stage !== 'done' && target ? beats[c.stage] : undefined;
+    const distance = target ? dist(p, target) : Infinity;
+    const onAir =
+      beat && (c.stage !== 'offer' || distance < 120) ? beat : undefined;
     const touch = el('touch');
     if (touch.classList.contains('in-car') !== s.driving)
       touch.classList.toggle('in-car', s.driving);
@@ -702,6 +809,18 @@ class Isles extends Phaser.Scene {
     for (const v of this.street.vehicles)
       if (inStreetView(v, viewport)) foreground.push(v);
     this.effects.clear();
+    if (target && inStreetView(target, viewport)) {
+      const { x, y } = target;
+      this.effects
+        .lineStyle(3, 0x193c38)
+        .strokeEllipse(x, y, 30, 13)
+        .lineStyle(2, 0x88f3d1)
+        .strokeEllipse(x, y, 28, 11)
+        .fillStyle(0x193c38)
+        .fillCircle(x, y - 17, 8)
+        .fillStyle(0x88f3d1)
+        .fillTriangle(x - 4, y - 19, x + 4, y - 19, x, y - 13);
+    }
     for (const item of this.combat.drops) {
       if (!inStreetView(item, viewport)) continue;
       const { x, y } = item;
@@ -812,6 +931,16 @@ class Isles extends Phaser.Scene {
         .setVisible(true);
     }
     setText(
+      el('hud-kicker'),
+      beat && c.stage !== 'offer'
+        ? 'THE BORROWED HOUR · SIDE 0' + (beat.chapter + 1)
+        : 'SUNDRIFT COUNTY · FREE ROAM',
+    );
+    setText(
+      el('hud-title'),
+      beat && c.stage !== 'offer' ? chapters[beat.chapter] : placeName(p),
+    );
+    setText(
       hud.objective,
       this.combat.gameOver
         ? 'Romy was still inside when the vehicle exploded.'
@@ -820,13 +949,22 @@ class Isles extends Phaser.Scene {
             Math.max(1, Math.ceil(s.car.explodesAt - this.combat.time)) +
             's — press F or tap Vehicle to bail out.'
           : playerCanAct(this.combat)
-            ? objective(s, this.occupied)
+            ? onAir
+              ? s.driving && target && distance < 80
+                ? 'Park nearby and visit ' + target.name + ' on foot.'
+                : onAir.objective
+              : objective(s, this.occupied)
             : 'Knocked down. Catch your breath to get back up.',
     );
-    setText(hud.speaker, s.note ? 'ISLAND NOTE' : 'TIDEWIRE FM');
+    setText(
+      hud.speaker,
+      s.note ? 'ISLAND NOTE' : (onAir?.speaker ?? 'TIDEWIRE FM'),
+    );
     setText(
       hud.line,
       s.note ||
+        onAir?.line ||
+        (c.stage === 'done' ? endings[c.ending].radio : '') ||
         'No tolls today. Just salt on the radio and a full tank at Pelican.',
     );
     setText(hud.place, placeName(p));
@@ -855,12 +993,14 @@ class Isles extends Phaser.Scene {
     );
     setText(
       hud.range,
-      t
-        ? carName(t.kind).toUpperCase() +
+      target && c.stage !== 'offer'
+        ? target.name.toUpperCase() + ' / ' + Math.round(distance / 4) + ' YD'
+        : t
+          ? carName(t.kind).toUpperCase() +
             ' / ' +
             Math.round(dist(p, t) / 4) +
             ' YD'
-        : 'FREE ROAM',
+          : 'FREE ROAM',
     );
     const angle = s.driving ? s.car.a : s.facing;
     const chartKey = [
@@ -869,6 +1009,7 @@ class Isles extends Phaser.Scene {
       Math.round(angle * 32),
       t?.x,
       t?.y,
+      target?.name,
     ].join(':');
     if (this.chartKey === chartKey) return;
     this.chartKey = chartKey;
@@ -884,6 +1025,7 @@ class Isles extends Phaser.Scene {
       mini.lineTo(x - 5, y);
       mini.fill();
     }
+    if (target) plotBeacon(mini, target);
     mini.save();
     mini.translate(p.x * mx, p.y * my);
     mini.rotate(angle);

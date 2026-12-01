@@ -148,6 +148,9 @@ export function interact(s: State, occupied?: Occupied): boolean {
 const brakeRate = 450;
 const aimRadius = 12;
 const retreat = 36;
+// Half a keyboard octant distinguishes a U-turn from a 135° corner.
+const oppositeHeading = -Math.cos(Math.PI / 8);
+const pivotClearance = 11 + 7 + 4; // Bumper offset, collision radius, pull-away room.
 function needsBackOut(
   c: Car,
   heading: number,
@@ -231,6 +234,12 @@ export function step(s: State, i: Input, dt: number, traffic?: Occupied) {
           throttle = -1;
         } else {
           s.backOut = undefined;
+          if (
+            alignment <= oppositeHeading &&
+            c.v > 0 &&
+            walkable(c, pivotClearance, false) &&
+            !occupied(c, pivotClearance)
+          ) c.v = 0;
           turnToward(c, heading, maxTurn, occupied);
           throttle = Math.max(0, alignment);
         }

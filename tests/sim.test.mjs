@@ -254,6 +254,44 @@ test('screen directions select eight absolute headings, at equal speed when alig
       assert.ok(Math.abs(dist(s.car, initial) - 3.55333333) < 1e-5);
     }
 });
+test('an opposite screen direction turns within the car footprint even at top speed', () => {
+  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [1, -1]]) {
+    const s = collect();
+    const heading = Math.atan2(y, x);
+    const start = { ...s.car };
+    s.car.a = Math.atan2(-y, -x);
+    s.car.v = 246;
+    const input = { ...idle, x, y };
+    for (let n = 0; n < 60; n++) {
+      tick(s, input);
+      assert.ok(fits(s.car));
+      assert.ok(dist(s.car, start) < 4, 'pivot inside the original footprint');
+      if (n === 0) assert.ok(Math.cos(s.car.a - heading) < 0, 'no instant flip');
+      if (Math.cos(s.car.a - heading) > 0.999999) break;
+    }
+    assert.ok(Math.cos(s.car.a - heading) > 0.999999 && s.car.v > 0);
+    const lateral = -(s.car.x - start.x) * Math.sin(heading)
+      + (s.car.y - start.y) * Math.cos(heading);
+    assert.ok(Math.abs(lateral) < 1, 'leave on the same line');
+  }
+});
+test('an ordinary 135° screen turn keeps its momentum', () => {
+  const s = collect();
+  s.car.a = 0;
+  s.car.v = 170;
+  tick(s, { ...idle, x: -1, y: 1 });
+  assert.ok(s.car.v > 160 && s.car.a > 0);
+});
+test('a tight U-turn beside a lot block keeps rolling until it can clear the block', () => {
+  const s = collect();
+  const block = lotBlocks[0];
+  Object.assign(s.car, { x: block.x - 11, y: block.y - 17, a: Math.PI, v: 150 });
+  for (let n = 0; n < 90; n++) {
+    tick(s, { ...idle, x: 1 });
+    assert.ok(fits(s.car));
+  }
+  assert.ok(s.car.x > block.x && s.car.v > 0 && Math.cos(s.car.a) > 0.999);
+});
 test('turning is gradual and slower at speed; default ignores a pointer on the hood', () => {
   const slow = collect(),
     fast = collect();

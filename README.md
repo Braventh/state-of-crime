@@ -1,6 +1,18 @@
 # State of Crime: Sold As Is
 
-**Rattlechain Isles** is an English-language, single-player island sandbox. Start on foot at Pelican Service beside Sunday Best, explore the roads on either side of the water, and look for field notes at local landmarks. The yard office can call the car back to its bay. There is no active story mission.
+Start **State of Crime** in free roam beside Sunday Best at Pelican Service. The same open roads lead through the Rattlechain Isles, Last Exit Strand and Giltwater City. You can visit all three without taking a mission.
+
+## The Borrowed Hour
+
+Kit took two deposits on one coupe. Now Blythe Morrow is about to auction it on live radio. Walk up to **Pelican Dispatch**, press **E** (touch: **Use**), then choose **Take the midnight slot**. Romy wants both buyers on the record before Kit makes another promise.
+
+1. **Small Change** — Cross the keys to Glassfin Canteen. Play the cook’s three-key counter jingle to recover the first buyer’s message.
+2. **The Vacancy Choir** — Follow Latch Causeway to Sundown Motor Court on Last Exit Strand. Take a field recorder to the two outdoor mics: hear the second buyer under the vacancy sign and get Kit’s answer by the pool.
+3. **Last Light Live** — Cross Salt Gate, press the three accounts into one master at Pearl Exchange, then choose who takes the mic at Lantern Hall. Spend the couple’s yard fund on refunds, or offer the buyers their lease. The Pelican yard sign and the station’s closing message reflect the decision; the arcade wallet is separate.
+
+Mint diamonds mark the next stop. Park and use the marker on foot. **Field Guide** shows the journal and a suggested route. You can hide the markers, detour or walk away at any time. The jingle has visual clues and optional sound is not needed to play. Each completed interaction saves its story checkpoint locally, independently of field notes, cash, equipment and ammunition. Reload returns Romy to Pelican without undoing the story. After the ending, all roads remain open.
+
+The couple-centered premise and tropical coast draw on broad themes in [Rockstar’s official GTA VI introduction](https://www.rockstargames.com/VI); this route, double-sale story, characters, dialogue, music and missions are original, not a reconstruction of that game’s plot or mission order.
 
 | Action                                                             | Control                               |
 | ------------------------------------------------------------------ | ------------------------------------- |
@@ -11,7 +23,7 @@
 | Equip fists, club or a collected pistol                            | 1 / 2 / 3, or touch Gear              |
 | Attack ahead, or aim at a spot                                     | G / Attack, or click / tap the scene  |
 | Enter any nearby vehicle; stop to get back out                     | F / Vehicle                           |
-| Read a field note or use the garage                                | E / Use                               |
+| Meet a story contact, read a field note or use the garage          | E / Use                               |
 | Pause and open the island chart                                    | Escape / Field Guide                  |
 
 Moving vehicles can injure and knock down pedestrians. Car-to-car impacts reduce body condition on both vehicles; hard hits do more damage. Damaged vehicles show scrapes and rising smoke. At zero condition a car catches fire but can still drive for five seconds. Press **F** (or tap **Vehicle**) to bail out, even while moving. Staying inside when it explodes ends the run; choose **Try again at Pelican** to restart with your field notes. The charred shell burns for another six seconds before the road clears. The yard office can recover Sunday Best.
@@ -20,7 +32,7 @@ Injured residents can get back up, but at zero HP they fall and disappear after 
 
 Taking an occupied vehicle pulls its driver out. Some fight back, some chase, and others flee. If your vehicle is wedged, stop and press **F** (or tap **Vehicle**): Romy looks for clear footing beyond the blocked doors without moving the vehicle or resetting your field notes. Empty vehicles stay where you park them until you return to Pelican.
 
-Turns are tighter at low speed and wider at high speed. The default needs no mouse. Optional **Cursor steering** in the Field Guide uses W/Up to drive toward the pointer, S/Down to brake and reverse, and A/D for manual steering. The preference is remembered on this browser.
+Turns are tighter at low speed and wider at high speed. Press the opposite direction for a tight U-turn instead of a wide arc. The default needs no mouse. Optional **Cursor steering** in the Field Guide uses W/Up to drive toward the pointer, S/Down to brake and reverse, and A/D for manual steering. The preference is remembered on this browser.
 
 Refresh or choose **Return to Pelican** to start beside the coupe. Landmarks already discovered are remembered locally. A save from the parked Lot Lizard chapter contributes valid field notes only: its stage and checkpoint never resume the mission, and the original save is left intact.
 

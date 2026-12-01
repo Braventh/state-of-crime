@@ -9,7 +9,7 @@ import {
   type Stage,
   type Stop,
 } from './campaign.ts';
-import { WIDTH, HEIGHT, campaignStops, type Point } from './world.ts';
+import { WIDTH, HEIGHT, NORTH, campaignStops, type Point } from './world.ts';
 import { playReel } from './fieldReel.ts';
 
 export const locations = {
@@ -47,7 +47,7 @@ export function atStop(
 }
 export function plotBeacon(c: CanvasRenderingContext2D, p: Point) {
   const x = Math.round((p.x * c.canvas.width) / WIDTH),
-    y = Math.round((p.y * c.canvas.height) / HEIGHT);
+    y = Math.round(((p.y - NORTH) * c.canvas.height) / HEIGHT);
   c.save();
   c.translate(x, y);
   c.rotate(Math.PI / 4);
@@ -111,7 +111,7 @@ export function plotLeg(c: CanvasRenderingContext2D, stage: Stage) {
   c.beginPath();
   route.forEach(([x, y], i) => {
     const u = (x * c.canvas.width) / WIDTH,
-      v = (y * c.canvas.height) / HEIGHT;
+      v = ((y - NORTH) * c.canvas.height) / HEIGHT;
     if (i) c.lineTo(u, v);
     else c.moveTo(u, v);
   });

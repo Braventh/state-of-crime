@@ -54,21 +54,23 @@ test('residents, foot patrols and marked cars spawn deterministically on authore
   );
 });
 
-test('both regional circuits leave traffic gaps and mix every fleet silhouette', () => {
+test('regional circuits leave traffic gaps and mix silhouettes on the long routes', () => {
   const { vehicles } = createStreet(streetRoutes);
   const fleets = [...new Set(vehicles.map((car) => car.path))].map((path) =>
     vehicles.filter((car) => car.path === path),
   );
   assert.deepEqual(
     fleets.map((fleet) => fleet.length),
-    [17, 11],
+    [17, 11, 2, 1],
   );
   for (const fleet of fleets) {
-    assert.deepEqual(
-      new Set(fleet.map((car) => car.kind)),
-      new Set(trafficKinds),
-    );
+    if (fleet.length >= trafficKinds.length)
+      assert.deepEqual(
+        new Set(fleet.map((car) => car.kind)),
+        new Set(trafficKinds),
+      );
     for (const [i, car] of fleet.entries()) {
+      if (fleet.length === 1) continue;
       const next = fleet[(i + 1) % fleet.length];
       assert.notEqual(car.kind, next.kind);
       assert.ok(

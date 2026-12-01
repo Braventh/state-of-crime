@@ -18,8 +18,28 @@ From **Pelican Service**, take either the North or South Span to **Gullwing Key*
 
 ## East of the ferry
 
-The original five keys keep their coordinates. The 7,460 × 1,360 region now continues east over **Last Exit Viaduct** to **Last Exit Strand**. Sundown Motor Court opens onto a sandy roadside forecourt; drivers can circle the motel block or turn north to **Salt Gate**. Beyond the bridge is **Lantern Ward**, the first playable district of **Giltwater City**. Pearl Exchange faces the inlet boulevard, Lantern Hall fronts its own northern block, and the freight road loops back to the same westbound crossing. The mainland continues off the east edge of the chart; the chart edge is not a road exit.
+The original five keys keep their coordinates. Last Exit Viaduct reaches **Last Exit Strand**. Sundown Motor Court opens onto a sandy roadside forecourt; drivers can circle the motel block or turn north to **Salt Gate**. Beyond the bridge is **Lantern Ward**, the first playable district of **Giltwater City**. Pearl Exchange faces the inlet boulevard, Lantern Hall fronts its own northern block, and the freight road loops back to the same westbound crossing.
 
 The official [Vice City gallery](https://www.rockstargames.com/VI/only-in-leonida) contrasts palm-lined streets beside dense buildings (Vice City 03) with a busy waterfront (05) and a built-up skyline (08). Here those cues become a motel strip leading into a tiled market and civic district, rather than a reconstruction of Vice City. The road grid, salt inlet, courtyards, fronts and place names are our own.
 
 The same polygon rings and deck rectangles drive the field chart, terrain paint and collision. Traffic loops and walks are sampled in the geometry tests; open-water clearance also excludes docks and the wet shoreline. Open sea isn’t a walkable shortcut.
+
+## The opening on water
+
+Two independent guides, [DualShockers](https://www.dualshockers.com/gta-6-mission-gone-fishing/) and [Vice Checklist’s footage breakdown](https://vicechecklist.com/missions/gone-fishing/), describe Jason steering while Cal retrieves a shipment. A meeting at the docks goes wrong, the objective changes to an **onshore** rescue, and a floatplane takes the crew back to a marina. These are walkthrough observations, not claims from Rockstar’s regional gallery.
+
+Our original counterpart starts under way off **Pelican Slip**. Follow the three splashes along the sheltered southern side of Gullwing to **Tin Bell Anchorage**. From the failed meetup, turn northeast toward **Lowhook Ice Pier**. The water marker and the pier steps are distinct: land at the steps, walk east to **Icehouse Net Loft**, then retrace the pier to board the pilot’s plane. Approach Pelican from the east; its timber pier leads north to the island road. The route and stops are game coordinates, not real navigation instructions. Boat control, pilot interaction and flight are the campaign layer’s responsibility.
+
+## North of the Keys
+
+The [published map](https://www.rockstargames.com/VI/media) and [official regional profiles](https://www.rockstargames.com/VI/only-in-leonida) establish broad geography and character, not a prescribed mission order or a measured similarity percentage.
+
+| Reference geography | Playable counterpart |
+| --- | --- |
+| Port Gellhorn, a declining west-coast resort | North from Strand, turn west to **Brinehook Port**. The shuttered ticket office, skiff ramp and impound lift front a service loop, with a separate van bay. |
+| Grassrivers wetlands | Drive the **Cinder Sluice** levee between flooded basins; the water is a real barrier, not a ground texture. |
+| Ambrosia’s sugar industry | **Kettle Cane Flats** has planted rows, silos and a weighhouse forecourt; Mill Run links the haul road back to the city. |
+| Forested Mount Kalaga | A switchback climbs through conifer groves to **Pineglass Lookout**. |
+| Vice City and its beach and port | Cross Pearl Narrows to **Foamline**, a separate sandy barrier island; return over Pilots’ Cut to **Berth Nine**, its van stand and tally kiosk. |
+
+All contours, distances, buildings and names are original. The chart extends north of the old origin (y = −2460 to 1360); the islands, campaign anchors and existing saves retain their coordinates.

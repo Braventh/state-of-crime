@@ -60,6 +60,7 @@ function cellSeed(col: number, row: number) {
 export function createWaterOverlay(
   scene: Phaser.Scene,
   openWater: (center: Point, clearance: number) => boolean,
+  depth = 0.5,
 ) {
   bakeCrests(scene.textures);
   const pool: { image: Phaser.GameObjects.Image; seed: number }[] = [];
@@ -123,7 +124,7 @@ export function createWaterOverlay(
           const y = Math.round((row + 0.25 + ((seed >>> 8) & 255) / 510) * dy);
           if (!openWater({ x, y }, clearance)) continue;
           const slot = (pool[count] ??= {
-            image: scene.add.image(x, y, texture, 0).setDepth(0.5),
+            image: scene.add.image(x, y, texture, 0).setDepth(depth),
             seed,
           });
           slot.seed = seed;

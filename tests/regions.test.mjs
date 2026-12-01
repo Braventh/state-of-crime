@@ -98,6 +98,14 @@ test('the Brinehook impound has four wide gates, three pull-offs and a separate 
 });
 
 test('the inland route crosses marsh, cane flats and pine switchbacks and rejoins the city', () => {
+  for (const x of [4845, 4851, 4889, 4895])
+    traverse(
+      [
+        [x, -845],
+        [x, -220],
+      ],
+      car,
+    );
   traverse(
     [portCircuit[0], [4510, -220], ...levee, ...ridgeRoad, regionalStops.ridge],
     car,

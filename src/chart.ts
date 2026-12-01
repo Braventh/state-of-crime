@@ -8,6 +8,7 @@ import {
   backwaters,
   allDecks,
   skiffPiers,
+  skiffStops,
   regionalStops,
   islands,
   strand,
@@ -140,6 +141,7 @@ export function paintChart(
     caption(stop.name, x, labelY);
   }
   const districts = [
+    [skiffStops.rescue, 'OLD SPOOL CAY', 22, 6],
     [regionalStops.garage, 'BRINEHOOK PORT', -13, -14],
     [regionalStops.marsh, 'CINDER MARSH', 35, 8],
     [regionalStops.mill, 'KETTLE CANE FLATS', 45, -10],

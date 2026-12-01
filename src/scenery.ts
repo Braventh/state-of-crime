@@ -192,6 +192,15 @@ export function paintFront(c: C, b: Box, kind: Front) {
       rect(x + 2, 51, 2, 25, '#536761');
     }
     panel(mill ? 'KETTLE CANE' : 'CINDER SLUICE', 12, 65, 88, '#586a54');
+  } else if (kind === 'winch') {
+    rect(1, 25, 110, 57, '#a27d70');
+    for (let x = 3; x < 110; x += 10) rect(x, 27, 3, 52, '#c49c81');
+    rect(0, 18, 112, 10, '#636e64');
+    rect(75, 47, 29, 35, '#475c5b');
+    for (let y = 50; y < 78; y += 4) rect(77, y, 25, 2, '#9bada3');
+    rect(15, 13, 5, 20, '#4e5550');
+    rect(10, 11, 15, 5, '#efbd6f');
+    panel('WINCH HALL', 7, 43, 64, '#654f55');
   } else if (kind === 'ranger' || kind === 'beachclub') {
     const pine = kind === 'ranger';
     rect(2, 35, 108, 50, pine ? '#8d7156' : '#dfa18b');

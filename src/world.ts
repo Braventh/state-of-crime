@@ -1,7 +1,7 @@
 export type Point = { x: number; y: number };
 export type Box = Point & { w: number; h: number };
 export type Island = Box & { name: string; coast: Point[] };
-export const WIDTH = 4592,
+export const WIDTH = 7460,
   HEIGHT = 1360;
 
 type Pair = [number, number];
@@ -24,7 +24,7 @@ function key(name: string, knots: Pair[]): Island {
   return { name, coast, x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 }
 
-export const islands = [
+export const rattlechainKeys = [
   key('Pelican Key', [
     [72, 448],
     [136, 325],
@@ -162,6 +162,72 @@ export const islands = [
   ]),
 ];
 
+export const strand = key('Last Exit Strand', [
+  [4670, 850],
+  [4770, 804],
+  [4802, 735],
+  [4948, 680],
+  [5050, 621],
+  [5160, 616],
+  [5190, 565],
+  [5280, 560],
+  [5408, 609],
+  [5548, 640],
+  [5565, 738],
+  [5507, 780],
+  [5380, 772],
+  [5365, 884],
+  [5290, 1004],
+  [5258, 1116],
+  [5177, 1157],
+  [5030, 1108],
+  [4923, 1157],
+  [4798, 1094],
+  [4804, 1000],
+  [4710, 987],
+  [4660, 936],
+]);
+export const ward = key('Giltwater City · Lantern Ward', [
+  [5648, 643],
+  [5719, 608],
+  [5683, 510],
+  [5735, 432],
+  [5732, 301],
+  [5808, 219],
+  [5982, 185],
+  [6130, 104],
+  [6285, 139],
+  [6370, 202],
+  [6515, 153],
+  [6671, 82],
+  [6830, 118],
+  [7030, 78],
+  [7240, 142],
+  [7500, 135],
+  [7620, 1224],
+  [7270, 1241],
+  [7060, 1158],
+  [6840, 1190],
+  [6630, 1137],
+  [6460, 1165],
+  [6270, 1074],
+  [6090, 1100],
+  [6020, 990],
+  [5850, 968],
+  [5822, 866],
+  [5730, 820],
+  [5654, 763],
+]);
+export const islands = [...rattlechainKeys, strand, ward];
+
+export const campaignStops = {
+  pelican: { x: 420, y: 522, name: 'Pelican Dispatch' },
+  isles: { x: 3340, y: 857, name: 'Glassfin Canteen' },
+  strand: { x: 5080, y: 846, name: 'Sundown Motor Court' },
+  city: { x: 6170, y: 649, name: 'Pearl Exchange' },
+  finale: { x: 6945, y: 395, name: 'Lantern Hall' },
+} as const;
+
 export function traceCoast(c: CanvasRenderingContext2D, b: Island) {
   c.beginPath();
   c.moveTo(b.coast[0].x, b.coast[0].y);
@@ -200,6 +266,8 @@ export const bridges = [
   span('Tide Cut', 1676, 1937, 550),
   span('Bottle Strait', 2470, 2800, 795),
   span('Latch Causeway', 3397, 3775, 900),
+  span('Last Exit Viaduct', 4405, 4762, 900),
+  span('Salt Gate', 5488, 5754, 700),
 ];
 
 const service: Pair[] = [
@@ -241,6 +309,53 @@ const ferryRoad: Pair[] = [
   [4180, 900],
 ];
 const ring = (p: Pair[]) => [...p, p[0]];
+const strandApproach: Pair[] = [
+  [4180, 900],
+  [5230, 900],
+  [5230, 700],
+  [7100, 700],
+];
+const strandLoop: Pair[] = [
+  [5230, 900],
+  [5230, 1010],
+  [4870, 1010],
+  [4870, 900],
+];
+const northWard: Pair[] = [
+  [5910, 700],
+  [5910, 440],
+  [7100, 440],
+  [7100, 700],
+];
+const quayLoop: Pair[] = [
+  [6100, 700],
+  [6100, 947],
+  [7100, 947],
+  [7100, 700],
+];
+const wardCrosstown: Pair[] = [
+  [6490, 270],
+  [6490, 947],
+];
+const hallLoop: Pair[] = [
+  [6490, 270],
+  [7100, 270],
+  [7100, 440],
+];
+const strandService: Pair[] = [
+  [4180, 900],
+  [5230, 900],
+  [5230, 700],
+  [7100, 700],
+  [7100, 440],
+  [5910, 440],
+  [5910, 700],
+  [5230, 700],
+  [5230, 900],
+  [4240, 900],
+  [4240, 826],
+  [4180, 826],
+];
 function segments(route: Pair[], width: number): Box[] {
   return route.slice(1).map(([x, y], i) => {
     const [u, v] = route[i];
@@ -257,6 +372,22 @@ export const roads = [
     segments(ring(p), roadWidth),
   ),
   ...segments(highway, roadWidth),
+  ...segments(
+    [
+      [4180, 826],
+      [4240, 826],
+      [4240, 900],
+    ],
+    roadWidth,
+  ),
+  ...[
+    strandApproach,
+    strandLoop,
+    northWard,
+    quayLoop,
+    wardCrosstown,
+    hallLoop,
+  ].flatMap((p) => segments(p, roadWidth)),
 ];
 export const pads: Box[] = [
   { x: 235, y: 471, w: 230, h: 125 },
@@ -264,6 +395,11 @@ export const pads: Box[] = [
   { x: 1995, y: 794, w: 138, h: 84 },
   { x: 3294, y: 945, w: 76, h: 54 },
   { x: 4043, y: 802, w: 111, h: 62 },
+];
+export const forecourts: Box[] = [
+  { x: 4980, y: 834, w: 180, h: 65 },
+  { x: 6068, y: 615, w: 188, h: 83 },
+  { x: 6846, y: 367, w: 204, h: 73 },
 ];
 
 const promenades: Pair[][] = [
@@ -306,6 +442,42 @@ const promenades: Pair[][] = [
     [4002, 852],
     [4120, 852],
   ],
+  [
+    [4820, 849],
+    [4920, 849],
+    [4920, 789],
+  ],
+  [
+    [5035, 952],
+    [5179, 952],
+    [5179, 1040],
+  ],
+  [
+    [5970, 650],
+    [6012, 650],
+    [6012, 489],
+    [6390, 489],
+  ],
+  [
+    [6148, 756],
+    [6148, 897],
+    [6425, 897],
+  ],
+  [
+    [6560, 652],
+    [6832, 652],
+    [6832, 507],
+  ],
+  [
+    [6868, 391],
+    [6926, 391],
+    [6990, 391],
+  ],
+  [
+    [6585, 1001],
+    [6900, 1001],
+    [6900, 1060],
+  ],
 ];
 export const walks = promenades.flatMap((p) => segments(p, 16));
 
@@ -343,9 +515,8 @@ const coastRun: Pair[] = [
   [eastX, 775],
 ];
 export const streetRoutes = {
-  // One through service leaves the local side streets and junction exits
-  // free for the player instead of stacking multiple loops on each bend.
-  lanes: [rightLane(coastRun)],
+  // Separate services meet at the ferry; the quayside return stays clear.
+  lanes: [rightLane(coastRun), rightLane(strandService)],
   walks: promenades.map(points),
 };
 
@@ -362,6 +533,10 @@ export const signs = [
   { x: 2010, y: 601, w: 108, h: 38, top: 'ICE WORKS', bottom: 'NEXT RIGHT' },
   { x: 2990, y: 855, w: 94, h: 36, top: 'GLASSFIN', bottom: 'CANTEEN ↓' },
   { x: 4036, y: 696, w: 104, h: 33, top: 'LAST FERRY', bottom: 'TICKETS ↓' },
+  { x: 4328, y: 825, w: 101, h: 38, top: 'LAST EXIT', bottom: 'STRAND →' },
+  { x: 4912, y: 939, w: 114, h: 42, top: 'CITY ↑', bottom: 'ISLES ←' },
+  { x: 5773, y: 749, w: 143, h: 42, top: 'LANTERN WARD', bottom: 'MARKET →' },
+  { x: 6540, y: 363, w: 116, h: 42, top: 'LANTERN HALL', bottom: 'EAST →' },
 ];
 
 export const lotBlocks: Box[] = Array.from({ length: 5 }, (_, i) => ({
@@ -376,7 +551,18 @@ export const wheelStops = pads.flatMap((p) => {
     stops.push({ x: x + 7, y: p.y + 9, w: 20, h: 4 });
   return stops;
 });
-export type Front = 'flats' | 'ice' | 'ferry' | 'watch' | 'canteen';
+export type Front =
+  | 'flats'
+  | 'ice'
+  | 'ferry'
+  | 'watch'
+  | 'canteen'
+  | 'motel'
+  | 'exchange'
+  | 'hall'
+  | 'hotel'
+  | 'depot'
+  | 'arcade';
 export type Building = Box & { label?: string; front?: Front };
 export const buildings: Building[] = [
   { x: 231, y: 407, w: 171, h: 73, label: 'PELICAN SERVICE' },
@@ -418,6 +604,34 @@ export const buildings: Building[] = [
     [4224, 942],
     [3840, 809],
   ].map(([x, y], i) => ({ x, y, w: 60 + (i % 3) * 11, h: 43 + (i % 2) * 8 })),
+  { x: 4982, y: 752, w: 176, h: 72, front: 'motel' },
+  { x: 6068, y: 533, w: 198, h: 78, front: 'exchange' },
+  { x: 6854, y: 313, w: 180, h: 56, front: 'hall' },
+  { x: 6622, y: 515, w: 167, h: 92, front: 'hotel' },
+  { x: 6610, y: 777, w: 210, h: 84, front: 'depot' },
+  { x: 6208, y: 766, w: 186, h: 85, front: 'arcade' },
+  ...[
+    [4822, 786, 78, 43],
+    [5310, 631, 92, 35],
+    [4960, 1058, 87, 41],
+    [5810, 345, 103, 55],
+    [5982, 350, 145, 49],
+    [6180, 277, 106, 104],
+    [6320, 296, 97, 84],
+    [6016, 883, 38, 34],
+    [6287, 527, 118, 85],
+    [5795, 505, 61, 80],
+    [6612, 310, 167, 44],
+    [6800, 179, 180, 43],
+    [7190, 330, 154, 92],
+    [6930, 520, 110, 115],
+    [7187, 568, 136, 72],
+    [7185, 769, 163, 103],
+    [6890, 779, 126, 98],
+    [6222, 998, 158, 53],
+    [6525, 1041, 116, 71],
+    [7026, 1012, 138, 63],
+  ].map(([x, y, w, h]) => ({ x, y, w, h })),
 ];
 export const sights = [
   {
@@ -453,6 +667,7 @@ export const docks: Box[] = [
   { x: 1889, y: 866, w: 72, h: 13 },
   { x: 4370, y: 711, w: 82, h: 13 },
   { x: 4360, y: 740, w: 88, h: 13 },
+  { x: 5744, y: 850, w: 94, h: 13 },
 ];
 export function inBox(p: Point, b: Box, margin = 0) {
   return (
@@ -512,15 +727,23 @@ function placePalms() {
   const keepClear = [
     ...roads,
     ...pads,
+    ...forecourts,
     ...walks,
     ...buildings,
     ...lotBlocks,
     ...signs,
-    ...sights.map((p) => ({ ...p, w: 0, h: 0 })),
+    ...[...sights, ...Object.values(campaignStops)].map((p) => ({
+      ...p,
+      w: 0,
+      h: 0,
+    })),
     footbridge,
   ];
-  for (let n = 0; n < 1550; n++) {
-    const p = { x: rand() * WIDTH, y: rand() * HEIGHT };
+  for (let n = 0; n < 2370; n++) {
+    const p = {
+      x: n < 1550 ? rand() * 4592 : 4592 + rand() * (WIDTH - 4592),
+      y: rand() * HEIGHT,
+    };
     if (
       islands.some((b) => onIsland(p, b, 14)) &&
       !keepClear.some((b) => inBox(p, b, -18))
@@ -545,13 +768,14 @@ const solids = [
 ];
 export function walkable(p: Point, r: number, onFoot = true) {
   return (
+    inBox(p, { x: 0, y: 0, w: WIDTH, h: HEIGHT }, r) &&
     (islands.some((b) => onIsland(p, b, r)) ||
       bridges.some((b) => inBox(p, b, r)) ||
       (onFoot && inBox(p, footbridge, r))) &&
     !solids.some((b) => inBox(p, b, -r))
   );
 }
-const pavement = [...roads, ...pads];
+const pavement = [...roads, ...pads, ...forecourts];
 export function paved(p: Point) {
   return pavement.some((b) => inBox(p, b));
 }

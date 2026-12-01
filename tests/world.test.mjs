@@ -1,9 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fits } from '../src/sim.ts';
+import { paintChart } from '../src/chart.ts';
 import {
   WIDTH,
   HEIGHT,
   islands,
+  rattlechainKeys,
+  strand,
+  ward,
+  roads,
+  inBox,
+  campaignStops,
   bridges,
   footbridge,
   openWater,
@@ -32,9 +40,137 @@ function* samples(a, b) {
 const landAt = (p) => islands.find((key) => onIsland(p, key));
 const mid = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 
+test('drive from Pelican to the civic hall, then return through the freight district', () => {
+  const shared = [
+    [pickup.x, pickup.y],
+    [525, 550],
+    [525, 775],
+    [1240, 775],
+    [1240, 550],
+    [2180, 550],
+    [2180, 795],
+    [3140, 795],
+    [3140, 900],
+    [3340, 900],
+    [4180, 900],
+    [5080, 900],
+    [5230, 900],
+    [5230, 700],
+    [6100, 700],
+  ];
+  const city = [
+    [6170, 700],
+    [6490, 700],
+    [6490, 440],
+    [6945, 440],
+    [7100, 440],
+    [7100, 947],
+    [6100, 947],
+  ];
+  const path = [...shared, ...city, ...shared.toReversed()].map(([x, y]) => ({
+    x,
+    y,
+  }));
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1],
+      b = path[i];
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    for (const p of samples(a, b))
+      assert.ok(
+        paved(p) && fits({ ...p, a: angle, v: 0 }),
+        'car blocked at ' + JSON.stringify(p),
+      );
+  }
+  for (const b of bridges.slice(-2)) {
+    const p = { x: mid(b).x, y: b.y + b.h + 50 };
+    assert.ok(openWater(p, 8) && !paved(p) && !walkable(p, 6));
+  }
+  assert.ok(!walkable({ x: WIDTH + 5, y: 700 }, 6));
+});
+
+test('all five mission stops have clear walk-ups from the road', () => {
+  const curbs = {
+    pelican: { x: 420, y: 555 },
+    isles: { x: 3340, y: 900 },
+    strand: { x: 5080, y: 900 },
+    city: { x: 6170, y: 700 },
+    finale: { x: 6945, y: 440 },
+  };
+  assert.deepEqual(
+    Object.keys(campaignStops).sort(),
+    Object.keys(curbs).sort(),
+  );
+  for (const [id, stop] of Object.entries(campaignStops)) {
+    const curb = curbs[id];
+    assert.ok(paved(curb) && fits({ ...curb, a: 0, v: 0 }));
+    for (const p of samples(curb, stop)) assert.ok(walkable(p, 6), stop.name);
+  }
+  for (const p of samples({ x: 5020, y: 846 }, { x: 5140, y: 846 }))
+    assert.ok(
+      walkable(p, 8) && !roads.some((r) => inBox(p, r, -12)),
+      'mic forecourt',
+    );
+});
+
+test('regional charts draw the city return loop and project the final stop inside the atlas', () => {
+  for (const detail of [false, true]) {
+    const width = detail ? 560 : 190,
+      height = Math.round((width * HEIGHT) / WIDTH);
+    const rects = [],
+      labels = [],
+      arcs = [],
+      scales = [];
+    const c = new Proxy(
+      {
+        canvas: { width, height },
+        fillRect: (...v) => rects.push(v),
+        scale: (...v) => scales.push(v),
+        fillText: (...v) => labels.push(v),
+        measureText: (s) => ({ width: s.length * 6 }),
+        arc: (...v) => arcs.push(v),
+      },
+      { get: (o, k) => o[k] ?? (() => {}) },
+    );
+    paintChart(c, detail, campaignStops.finale);
+    assert.deepEqual(scales, [[width / WIDTH, height / HEIGHT]]);
+    for (const point of [
+      { x: 4550, y: 900 },
+      { x: 5610, y: 700 },
+      { x: 7090, y: 948 },
+      { x: 6120, y: 894 },
+    ])
+      assert.ok(
+        rects.some(([x, y, w, h]) => w < WIDTH && inBox(point, { x, y, w, h })),
+      );
+    if (detail) {
+      for (const label of [
+        'LAST EXIT STRAND',
+        'GILTWATER CITY',
+        'Sundown Motor Court',
+        'Pearl Exchange',
+        'Lantern Hall',
+      ])
+        assert.ok(
+          labels.some(
+            ([s, x, y]) =>
+              s === label && x > 0 && x < width && y > 0 && y < height,
+          ),
+          label,
+        );
+      const [x, y, r] = arcs.at(-1);
+      assert.ok(
+        Math.abs(x - (campaignStops.finale.x * width) / WIDTH) < 1e-8 &&
+          Math.abs(y - (campaignStops.finale.y * height) / HEIGHT) < 1e-8 &&
+          r > 0,
+      );
+    }
+  }
+});
+
 test('keys form an elongated chain of separate, road-connected shores', () => {
   assert.ok(WIDTH / HEIGHT > 3);
-  assert.equal(islands.length, 5);
+  assert.equal(rattlechainKeys.length, 5);
+  assert.deepEqual(islands, [...rattlechainKeys, strand, ward]);
   const links = [];
   for (const span of bridges) {
     const m = mid(span),

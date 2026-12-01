@@ -180,6 +180,8 @@ test('combat gives an island resident control, then returns them to their patrol
     stepStreet(street, dt, s, busy);
   };
   c.weapon = 'pistol';
+  c.inventory.hasPistol = true;
+  c.inventory.rounds = 1;
   tick(true);
   assert.equal(combatPose(c)?.action, 'shoot');
   assert.ok(isEngaged(c, nearest.id) && nearest.busy);

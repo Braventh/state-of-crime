@@ -237,6 +237,12 @@ header button {
   font-size: 8px;
   color: #e4c9a8;
 }
+#wallet {
+  display: block;
+  color: #afe2b8;
+  margin-bottom: 3px;
+  font: 700 12px/1.1 monospace;
+}
 .readout strong {
   font:
     italic 900 27px/1.1 Arial,
@@ -494,6 +500,58 @@ button[data-key] {
 #modal section {
   width: min(94%, 610px);
   padding: 18px 24px;
+}
+#story {
+  inset: 0;
+  margin: auto;
+  width: min(92vw, 510px);
+  max-height: 88dvh;
+  overflow: auto;
+  color: #f4e8d0;
+  background: #192f30;
+  border: 1px solid #899d8d;
+  border-top: 4px solid #8be3c9;
+  padding: clamp(16px, 4vw, 30px);
+}
+#story::backdrop {
+  background: #0e2323a8;
+}
+#story h2 {
+  font:
+    italic 900 clamp(25px, 4vw, 40px) / 1 Arial,
+    sans-serif;
+  margin: 12px 0;
+}
+#story-body {
+  font:
+    17px/1.5 Georgia,
+    serif;
+}
+#story-feedback {
+  color: #ffcb8b;
+  font: 13px monospace;
+}
+#story-choices {
+  display: flex;
+  flex-wrap: wrap;
+}
+#modal .journal-card {
+  width: 100%;
+  padding: 12px;
+  background: #172e2c;
+  border: 1px solid #648477;
+  box-shadow: none;
+  color: #9be4cf;
+  font: bold 11px/1.4 monospace;
+}
+#modal #journal {
+  font: 12px/1.5 monospace;
+  margin: 6px 0;
+}
+#campaign-save {
+  display: block;
+  margin-top: 6px;
+  color: #c3cdb9;
 }
 #atlas {
   display: block;

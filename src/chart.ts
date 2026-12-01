@@ -2,6 +2,9 @@ import {
   WIDTH,
   HEIGHT,
   islands,
+  strand,
+  ward,
+  campaignStops,
   bridges,
   footbridge,
   roads,
@@ -43,7 +46,7 @@ export function paintChart(
     c.strokeStyle = '#45797a';
     c.lineWidth = 34;
     c.stroke();
-    c.fillStyle = '#75866b';
+    c.fillStyle = b === strand ? '#b6a47a' : b === ward ? '#879895' : '#75866b';
     c.fill();
     c.strokeStyle = '#babc91';
     c.lineWidth = 7;
@@ -61,7 +64,11 @@ export function paintChart(
   c.save();
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  // Put the key names offshore; leave the narrow road network visible.
+  function caption(s: string, x: number, y: number) {
+    const half = c.measureText(s).width / 2 + 2;
+    c.fillText(s, Math.max(half, Math.min(w - half, x)), y);
+  }
+  // Keep permanent place names offshore so objective overlays stay readable.
   for (const [i, b] of islands.entries()) {
     const x = (b.x + b.w / 2) * sx,
       y = b.y * sy;
@@ -73,8 +80,9 @@ export function paintChart(
     c.lineTo(x, y + 3);
     c.stroke();
     c.fillStyle = '#f7ecca';
-    c.font = 'bold 11px monospace';
-    c.fillText(b.name.replace(/ Key$/, '').toUpperCase(), x, labelY);
+    c.font = 'bold 10px monospace';
+    const name = b === ward ? 'Giltwater City' : b.name.replace(/ Key$/, '');
+    caption(name.toUpperCase(), x, labelY);
     const site = sights.find((p) => p.district === b.name);
     if (!site) continue;
     const dotX = site.x * sx,
@@ -89,7 +97,28 @@ export function paintChart(
     c.fillStyle = color;
     c.fillRect(dotX - 2.5, dotY - 2.5, 5, 5);
     c.font = '10px monospace';
-    c.fillText(site.name, dotX, legendY);
+    caption(site.name, dotX, legendY);
+  }
+  for (const [id, stop] of Object.entries(campaignStops)) {
+    const x = stop.x * sx,
+      y = stop.y * sy;
+    c.fillStyle = '#2c4a4b';
+    c.strokeStyle = '#f1dab0';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.arc(x, y, 2.5, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    if (id === 'pelican' || id === 'isles') continue;
+    const labelY = h - (id === 'city' ? 21 : 8);
+    c.strokeStyle = '#82aba3';
+    c.beginPath();
+    c.moveTo(x, y + 4);
+    c.lineTo(x, labelY - 6);
+    c.stroke();
+    c.fillStyle = '#f4e5c1';
+    c.font = '9px monospace';
+    caption(stop.name, x, labelY);
   }
   if (actor) {
     c.beginPath();

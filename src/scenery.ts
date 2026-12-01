@@ -112,6 +112,52 @@ export function paintFront(c: C, b: Box, kind: Front) {
     rect(9, 65, 2, 21, '#e4c594');
     rect(103, 65, 2, 21, '#e4c594');
     panel('GLASSFIN CANTEEN', 12, 35, 88, '#347777');
+  } else if (kind === 'motel') {
+    rect(0, 11, 112, 73, '#c98875');
+    rect(0, 6, 112, 10, '#e8c49a');
+    for (const y of [24, 57]) {
+      for (let x = 6; x < 104; x += 20) {
+        rect(x, y, 8, 19, '#45686a');
+        rect(x + 10, y + 1, 8, 9, '#9ebcb5');
+      }
+      rect(0, y + 20, 112, 4, '#f3dbad');
+    }
+    panel('SUNDOWN MOTOR COURT', 9, 44, 96, '#835740');
+  } else if (kind === 'exchange' || kind === 'hotel') {
+    const exchange = kind === 'exchange';
+    rect(0, 5, 112, 80, exchange ? '#cbb99c' : '#ab7979');
+    rect(3, 1, 106, 7, exchange ? '#556b6a' : '#70595f');
+    for (let y = 15; y < 58; y += 14) {
+      for (let x = 6; x < 104; x += 12) {
+        rect(x, y, 9, 10, '#314f57');
+        rect(x + 1, y + 1, 6, 3, '#94b7b0');
+      }
+    }
+    rect(12, 69, 88, 14, '#3e595b');
+    for (let x = 7; x < 110; x += 23) rect(x, 66, 5, 19, '#e6d3ac');
+    panel(exchange ? 'PEARL EXCHANGE' : 'HOTEL ESTUARY', 10, 56, 92, '#40676b');
+  } else if (kind === 'hall') {
+    rect(0, 17, 112, 65, '#8d6358');
+    for (let i = 0; i < 4; i++)
+      rect(5 + i * 10, 16 - i * 4, 102 - i * 20, 5, '#e0ba87');
+    for (let x = 7; x < 110; x += 19) {
+      rect(x, 25, 13, 48, '#553e40');
+      rect(x + 1, 28, 11, 15, '#e7bc79');
+    }
+    panel('LANTERN HALL', 10, 46, 92, '#864f42');
+    for (let i = 0; i < 3; i++)
+      rect(9 - i * 3, 76 + i * 3, 94 + i * 6, 3, i % 2 ? '#958476' : '#cab5a1');
+  } else if (kind === 'depot' || kind === 'arcade') {
+    const depot = kind === 'depot';
+    rect(1, 10, 110, 74, depot ? '#acb0a4' : '#d9ab96');
+    rect(0, 4, 112, 7, depot ? '#627472' : '#af7c69');
+    for (let x = 6; x < 110; x += 22) {
+      rect(x, 42, 16, 39, '#40595b');
+      if (depot)
+        for (let y = 44; y < 78; y += 4) rect(x + 1, y, 14, 2, '#8fa096');
+      else rect(x + 1, 45, 14, 13, '#8db4ae');
+    }
+    panel(depot ? 'SOUND FREIGHT' : 'GLASS ARCADE', 13, 24, 86, '#566e63');
   } else {
     rect(57, 9, 17, 38, '#c6c0a1');
     rect(57, 20, 17, 8, '#c26f51');

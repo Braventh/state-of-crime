@@ -54,20 +54,54 @@ test('residents, foot patrols and marked cars spawn deterministically on authore
   );
 });
 
-test('the island circuit leaves traffic gaps and mixes every fleet silhouette', () => {
+test('both regional circuits leave traffic gaps and mix every fleet silhouette', () => {
   const { vehicles } = createStreet(streetRoutes);
-  assert.equal(vehicles.length, 17);
-  assert.deepEqual(
-    new Set(vehicles.map((car) => car.kind)),
-    new Set(trafficKinds),
+  const fleets = [...new Set(vehicles.map((car) => car.path))].map((path) =>
+    vehicles.filter((car) => car.path === path),
   );
-  for (const [i, car] of vehicles.entries()) {
-    const next = vehicles[(i + 1) % vehicles.length];
-    assert.notEqual(car.kind, next.kind);
-    assert.ok(
-      (next.along - car.along + car.path.length) % car.path.length >= 580,
+  assert.deepEqual(
+    fleets.map((fleet) => fleet.length),
+    [17, 11],
+  );
+  for (const fleet of fleets) {
+    assert.deepEqual(
+      new Set(fleet.map((car) => car.kind)),
+      new Set(trafficKinds),
     );
+    for (const [i, car] of fleet.entries()) {
+      const next = fleet[(i + 1) % fleet.length];
+      assert.notEqual(car.kind, next.kind);
+      assert.ok(
+        (next.along - car.along + car.path.length) % car.path.length >= 580,
+      );
+    }
   }
+});
+
+test('both ferry circuits clear a simultaneous arrival from outside the camera', () => {
+  const s = createStreet({ ...streetRoutes, walks: [] });
+  const isles = s.vehicles[0];
+  const strand = s.vehicles.find((car) => car.path !== isles.path);
+  s.vehicles = [isles, strand];
+  const bend = isles.path.legs.find((leg) => leg.x > 4180 && leg.y === 919);
+  const starts = [bend.start + 20, 20];
+  for (const [i, car] of s.vehicles.entries()) {
+    const along = starts[i];
+    const leg = car.path.legs.findLast((leg) => leg.start <= along);
+    Object.assign(car, {
+      along,
+      speed: car.cruise,
+      facing: leg.a,
+      x: leg.x + (along - leg.start) * leg.dx,
+      y: leg.y + (along - leg.start) * leg.dy,
+    });
+  }
+  tick(s, 360);
+  for (const [i, car] of s.vehicles.entries())
+    assert.ok(
+      car.along - starts[i] > 250,
+      car.id + ' stuck turning at the ferry',
+    );
 });
 
 test('all driving models have unique textures with the full set of headings', () => {

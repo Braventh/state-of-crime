@@ -1,4 +1,5 @@
 import { buildings, walkable, type Box, type Point } from './world.ts';
+import { emptyInventory, type Inventory } from './inventory.ts';
 
 export type Weapon = 'fists' | 'club' | 'pistol';
 export type CombatAction = 'punch' | 'swing' | 'shoot' | 'hurt' | 'down';
@@ -27,12 +28,14 @@ export type CombatPerson = Point & {
   speed: number;
   role: 'officer' | 'civilian';
   temperament: Reaction;
+  hp?: number;
 };
 type Player = {
   person: Point;
   car: Point & { a: number; v: number };
   driving: boolean;
   facing: number;
+  note?: string;
 };
 type Controls = { attack: boolean; aim?: Point };
 type Ground = { cover: readonly Box[]; canStand: (p: Point) => boolean };
@@ -47,10 +50,17 @@ export type Combat = {
   gameOver: boolean;
   time: number;
   weapon: Weapon;
+  inventory: Inventory;
+  drops: Drop[];
   player: Fighter & { safeUntil: number };
   residents: Map<string, Engaged>;
   effects: Effect[];
 };
+export type Drop = Point & { kind: 'cash' | 'pistol'; readyAt: number };
+const fallSeconds = 0.2;
+const bodySeconds = 1.65;
+const cashDrop = 20;
+const pistolRounds = 8;
 const moves = {
   fists: {
     action: 'punch',
@@ -78,10 +88,12 @@ const moves = {
   },
 } as const;
 
-export const freshCombat = (): Combat => ({
+export const freshCombat = (inventory = emptyInventory()): Combat => ({
   gameOver: false,
   time: 0,
   weapon: 'fists',
+  inventory: { ...inventory },
+  drops: [],
   player: { hp: 100, readyAt: 0, safeUntil: 0 },
   residents: new Map(),
   effects: [],
@@ -92,7 +104,11 @@ export function combatPose(c: Combat, id?: string): CombatPose | undefined {
   if (!m || c.time >= m.end) return;
   return {
     action: m.action,
-    phase: (c.time - m.start) / (m.end - m.start),
+    phase: Math.min(
+      1,
+      (c.time - m.start) /
+        (m.action === 'down' ? fallSeconds : m.end - m.start),
+    ),
     facing: m.facing,
   };
 }
@@ -167,7 +183,7 @@ function inArc(
 function engage(c: Combat, npc: CombatPerson, reaction: Reaction) {
   let f = c.residents.get(npc.id);
   if (!f) {
-    f = { hp: 100, readyAt: c.time + 0.38, reaction, until: 0 };
+    f = { hp: npc.hp ?? 100, readyAt: c.time + 0.38, reaction, until: 0 };
     c.residents.set(npc.id, f);
   }
   if (f.hp > 0) {
@@ -218,8 +234,12 @@ function wound(
 ) {
   f.hp = Math.max(0, f.hp - damage);
   f.strike = undefined;
-  if (!f.hp) pose(f, 'down', facing, c.time, downTime);
-  else if (f.motion?.action !== 'down' || c.time >= f.motion.end)
+  if (!f.hp) {
+    const down = f.motion;
+    if (down?.action === 'down' && c.time < down.end)
+      down.end = c.time + downTime;
+    else pose(f, 'down', facing, c.time, downTime);
+  } else if (f.motion?.action !== 'down' || c.time >= f.motion.end)
     pose(f, 'hurt', facing, c.time, 0.19);
   f.readyAt = Math.max(f.readyAt, c.time + 0.26);
   const point = { x: at.x, y: at.y };
@@ -243,8 +263,9 @@ export function knockDown(
     return false;
   if (resident) resident.roadInjury = true;
   const hurt = Math.min(80, Math.round(speed * 0.36));
-  wound(c, f, hurt, point, facing, 3);
-  pose(f, 'down', facing, c.time, f.hp ? 1.4 : 3);
+  wound(c, f, hurt, point, facing, npc ? bodySeconds : 3);
+  if (npc) npc.hp = f.hp;
+  if (f.hp) pose(f, 'down', facing, c.time, 1.4);
   if (!npc) c.player.safeUntil = c.time + 1.8;
   return true;
 }
@@ -294,7 +315,8 @@ function playerContact(
     });
   if (hit) {
     const f = engage(c, hit, hit.temperament);
-    wound(c, f, damage, hit, hit.facing, 4);
+    wound(c, f, damage, hit, hit.facing, bodySeconds);
+    hit.hp = f.hp;
   }
   if (!hit && weapon !== 'pistol') return;
   for (const npc of people) {
@@ -335,10 +357,7 @@ function stepResident(
   map: Ground,
 ) {
   npc.speed = 0;
-  if (!f.hp) {
-    if (c.time >= f.motion!.end) c.residents.delete(npc.id);
-    return;
-  }
+  if (!f.hp) return;
   if (f.motion?.action === 'down' && c.time < f.motion.end) return;
   if (
     (s.driving && !f.displaced && !f.roadInjury) ||
@@ -389,7 +408,7 @@ function stepResident(
 export function stepCombat(
   c: Combat,
   s: Player,
-  people: readonly CombatPerson[],
+  people: CombatPerson[],
   input: Controls,
   dt: number,
   map: Ground = ground,
@@ -415,7 +434,15 @@ export function stepCombat(
     if (input.attack && c.time >= f.readyAt) {
       if (input.aim && distance(s.person, input.aim) > 1)
         s.facing = direction(s.person, input.aim);
-      swing(f, c.weapon, s.facing, c.time);
+      if (
+        c.weapon !== 'pistol' ||
+        (c.inventory.hasPistol && c.inventory.rounds > 0)
+      ) {
+        if (c.weapon === 'pistol') c.inventory.rounds--;
+        swing(f, c.weapon, s.facing, c.time);
+      } else
+        s.note =
+          'No rounds. Collect a police pistol or switch to fists or club.';
     }
     if (f.motion && c.time < f.motion.end) s.facing = f.motion.facing;
     if (f.strike && c.time >= f.strike.at) {
@@ -424,8 +451,41 @@ export function stepCombat(
     }
   }
   for (const [id, resident] of c.residents) {
-    const npc = people.find((p) => p.id === id);
-    if (npc) stepResident(c, s, npc, resident, dt, map);
+    const index = people.findIndex((p) => p.id === id);
+    const npc = people[index];
+    if (npc && !resident.hp && c.time >= resident.motion!.end) {
+      c.drops.push({
+        x: npc.x,
+        y: npc.y,
+        kind: npc.role === 'officer' ? 'pistol' : 'cash',
+        readyAt: c.time + 0.35,
+      });
+      people.splice(index, 1);
+      c.residents.delete(id);
+    } else if (npc) stepResident(c, s, npc, resident, dt, map);
     else c.residents.delete(id);
+  }
+  if (s.driving || !canAct(c)) return;
+  for (let i = c.drops.length - 1; i >= 0; i--) {
+    const drop = c.drops[i];
+    const d = distance(s.person, drop);
+    if (c.time < drop.readyAt || d > 19) continue;
+    if (clearLength(s.person, direction(s.person, drop), d, map.cover) < d)
+      continue;
+    if (drop.kind === 'cash') {
+      c.inventory.cash += cashDrop;
+      s.note = 'Picked up $' + cashDrop + '.';
+    } else {
+      const first = !c.inventory.hasPistol;
+      if (first) c.weapon = 'pistol';
+      c.inventory.hasPistol = true;
+      c.inventory.rounds += pistolRounds;
+      s.note = first
+        ? 'Pistol equipped · ' +
+          pistolRounds +
+          ' rounds. Press G or click to fire.'
+        : 'Pistol pickup · +' + pistolRounds + ' rounds.';
+    }
+    c.drops.splice(i, 1);
   }
 }

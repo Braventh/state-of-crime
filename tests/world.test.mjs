@@ -8,6 +8,7 @@ import {
   NORTH,
   SOUTH,
   landforms,
+  rescueIsland,
   islands,
   rattlechainKeys,
   strand,
@@ -149,6 +150,7 @@ test('regional charts draw the city return loop and project the final stop insid
       for (const label of [
         'LAST EXIT STRAND',
         'GILTWATER CITY',
+        'OLD SPOOL CAY',
         'Sundown Motor Court',
         'Pearl Exchange',
         'Lantern Hall',
@@ -231,7 +233,10 @@ test('both the painted sidewalks and traffic lanes have continuous clearance', (
       }
     }
   }
-  assert.equal(visited.size, landforms.length);
+  assert.deepEqual(
+    visited,
+    new Set(landforms.filter((b) => b !== rescueIsland)),
+  );
 });
 
 test('water clearance includes sand, bridge rails and docks', () => {

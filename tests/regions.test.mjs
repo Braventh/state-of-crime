@@ -16,6 +16,9 @@ import {
   regionalStops,
   serviceStops,
   skiffPiers,
+  rescueIsland,
+  rescueYard,
+  allDecks,
   skiffRoute,
   skiffStops,
   skiffDrops,
@@ -49,7 +52,7 @@ const car = (p, a) => paved(p) && fits({ ...p, a, v: 0 });
 const onFoot = (p) => walkable(p, 7);
 const boat = (p) => openWater(p, 20);
 
-test('a skiff has a hull-wide channel to collect cargo and tie up below the icehouse', () => {
+test('a skiff has a hull-wide channel to collect cargo and tie up on Old Spool Cay', () => {
   assert.equal(skiffDrops.length, 3);
   traverse(skiffRoute, boat);
   for (let i = 1; i < skiffDrops.length; i++)
@@ -60,7 +63,7 @@ test('a skiff has a hull-wide channel to collect cargo and tie up below the iceh
       ) > 180,
     );
   for (const [water, land, deck] of [
-    [skiffStops.moor, skiffStops.land, skiffPiers.lowhook],
+    [skiffStops.moor, skiffStops.land, skiffPiers.spool],
     [skiffStops.launch, skiffStops.home, skiffPiers.pelican],
   ]) {
     assert.ok(Math.hypot(water.x - land.x, water.y - land.y) < 50);
@@ -74,6 +77,42 @@ test('a skiff has a hull-wide channel to collect cargo and tie up below the iceh
   assert.equal(placeName(skiffStops.home), skiffStops.launch.name);
   traverse([[720, 984], skiffStops.launch], boat);
   traverse([skiffStops.home, [458, 775]], onFoot);
+});
+
+test('the rescue yard is on a detached cay; all four arcade stations connect to the pilot and pier', () => {
+  assert.equal(placeName(skiffStops.rescue), 'Old Spool Cay');
+  assert.ok(onIsland(skiffStops.rescue, rescueIsland, 12));
+  assert.equal(rescueYard.positions.length, 4);
+  for (const p of rescueYard.positions)
+    assert.ok(
+      walkable(p, 12) &&
+        inBox(p, rescueYard.floor) &&
+        onIsland(p, rescueIsland, 12),
+    );
+  traverse(
+    [
+      skiffStops.land,
+      ...rescueYard.positions,
+      skiffStops.rescue,
+      skiffStops.land,
+    ],
+    onFoot,
+  );
+  for (const b of allDecks)
+    assert.ok(
+      b.x + b.w < rescueIsland.x ||
+        b.x > rescueIsland.x + rescueIsland.w ||
+        b.y + b.h < rescueIsland.y ||
+        b.y > rescueIsland.y + rescueIsland.h,
+    );
+  traverse(
+    [
+      [1980, 1006],
+      [2490, 1006],
+    ],
+    (p) => !walkable(p, 6),
+  );
+  assert.ok(!walkable(skiffStops.moor, 6) && boat(skiffStops.moor));
 });
 
 test('the Brinehook impound has four wide gates, three pull-offs and a separate van stand', () => {

@@ -1,5 +1,7 @@
 import {
   islands,
+  strand,
+  ward,
   bridges,
   walks,
   footbridge,
@@ -8,6 +10,7 @@ import {
   traceCoast,
   roads,
   pads,
+  forecourts,
   spans,
   westX,
   eastX,
@@ -76,9 +79,13 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
       c.strokeStyle = color;
       c.stroke();
     }
-    c.fillStyle = grass;
+    c.fillStyle = b === ward ? concrete : b === strand ? sand : grass;
     c.fill();
-    c.lineWidth = 12;
+    if (b === strand || b === ward) {
+      c.fillStyle = b === ward ? '#83918b88' : '#bbaa7666';
+      c.fill();
+    }
+    c.lineWidth = b === strand ? 20 : 12;
     c.strokeStyle = sand;
     c.stroke();
   }
@@ -96,10 +103,15 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
     fill(c, '#cbbd98', b.x - 8, b.y - 8, b.w + 16, b.h + 16);
     fill(c, '#868b79', b.x - 3, b.y - 3, b.w + 6, b.h + 6);
   }
-  for (const p of pads.filter(near)) {
+  for (const p of [...pads, ...forecourts].filter(near)) {
     fill(c, '#bbab8e', p.x - 3, p.y - 3, p.w + 6, p.h + 6);
     c.fillStyle = concrete;
     c.fillRect(p.x, p.y, p.w, p.h);
+  }
+  for (const p of forecourts.filter(near)) {
+    fill(c, '#cbb293', p.x + 3, p.y + 4, p.w - 6, 3);
+    for (let x = p.x + 10; x < p.x + p.w - 10; x += 12)
+      fill(c, '#71847b', x, p.y + 4, 4, 3);
   }
   c.fillStyle = asphalt;
   for (const b of roads.filter(near)) c.fillRect(b.x, b.y, b.w, b.h);
@@ -159,6 +171,19 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
     for (const y of spans)
       for (let j = 0; j < 6; j++)
         fill(c, '#dfd8bd', x - 24 + j * 9, y + 31, 5, 9);
+  for (const [x, y] of [
+    [5910, 700],
+    [6100, 700],
+    [6490, 700],
+    [6490, 440],
+    [7100, 440],
+    [6490, 947],
+  ]) {
+    for (let i = 0; i < 7; i++) {
+      fill(c, '#ecdfbc', x - 27 + i * 8, y + 37, 4, 12);
+      fill(c, '#ecdfbc', x + 37, y - 27 + i * 8, 12, 4);
+    }
+  }
   // Parking bays and raised wheel stops.
   for (const p of pads) {
     for (let x = p.x + 12; x < p.x + p.w - 18; x += 41) {
@@ -215,12 +240,18 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
     fill(c, '#203f3c', p.x - w / 2, p.y - 17, w, 13);
     txt(c, title, p.x, p.y - 7, 9, '#f6ddaa');
   }
+  fill(c, '#345754', 358, 498, 111, 14);
+  txt(c, 'PELICAN DISPATCH', 414, 509, 10, '#f6ddaa');
   for (const [x, y, word] of [
     [700, 561, '← PELICAN'],
     [1152, 561, 'FLATS ←'],
     [1590, 565, 'LOWHOOK →'],
     [2405, 808, 'GLASSFIN →'],
     [3725, 914, 'FERRY →'],
+    [4758, 914, 'MOTOR COURT →'],
+    [5374, 711, 'SALT GATE →'],
+    [6066, 712, '← KEYS'],
+    [7003, 453, 'HALL ↑'],
   ] as const)
     txt(c, word, x, y + 3, 10, '#ecdec1');
   for (const b of lotBlocks) {

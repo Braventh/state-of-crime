@@ -1,4 +1,12 @@
-import { skiffStops, skiffDrops, type Point } from './world.ts';
+import { skiffStops, skiffDrops, rescueYard, type Point } from './world.ts';
+import {
+  yard,
+  remaining,
+  closestRat,
+  tickYard,
+  fire,
+  type Duel,
+} from './spoolYard.ts';
 
 export type Soundings = {
   launch: Point;
@@ -8,6 +16,7 @@ export type Soundings = {
   moor: Point;
   pier: Point;
   pilot: Point;
+  guards: readonly Point[];
   homeWater: Point;
   homeLand: Point;
 };
@@ -18,6 +27,7 @@ export const legs = [
   'meeting',
   'inlet',
   'berth',
+  'yard',
   'release',
   'escort',
   'flight',
@@ -31,30 +41,19 @@ export const sound: Soundings = {
   moor: skiffStops.moor,
   pier: skiffStops.land,
   pilot: skiffStops.rescue,
+  guards: rescueYard.positions,
   homeWater: skiffStops.launch,
   homeLand: skiffStops.home,
 };
 export type Leg = (typeof legs)[number];
 export type Logbook = { leg: Leg; ashore: boolean };
-export const seaSlot = 'sold-as-is:glass-tide:v1';
+export const seaSlot = 'sold-as-is:glass-tide:v2';
 const first = (): Logbook => ({ leg: 'splash1', ashore: false });
 export function loadSea(store: Pick<Storage, 'getItem'>): Logbook {
   try {
     const v = JSON.parse(store.getItem(seaSlot) ?? 'null');
-    if (v?.v === 1 && legs.includes(v.leg))
+    if (v?.v === 2 && legs.includes(v.leg))
       return { leg: v.leg, ashore: v.leg === 'complete' || v.ashore === true };
-    // A returning player keeps their previous land start and can launch from the Guide.
-    if (
-      [
-        'field-notes:v1',
-        'pockets:v1',
-        'chapter-one:v1',
-        'chapter-one:v1:backup',
-        'borrowed-hour:v1',
-        'drive-mode',
-      ].some((k) => store.getItem('sold-as-is:' + k) !== null)
-    )
-      return { ...first(), ashore: true };
   } catch {
     /* local storage is optional */
   }
@@ -66,9 +65,10 @@ export function saveSea(
 ) {
   const prev = loadSea(store);
   if (legs.indexOf(prev.leg) > legs.indexOf(next.leg)) return;
-  store.setItem(seaSlot, JSON.stringify({ v: 1, ...next }));
+  store.setItem(seaSlot, JSON.stringify({ v: 2, ...next }));
 }
-export const walking = (leg: Leg) => leg === 'release' || leg === 'escort';
+export const walking = (leg: Leg) =>
+  leg === 'yard' || leg === 'release' || leg === 'escort';
 export const aboard = (leg: Leg) => !walking(leg) && leg !== 'complete';
 export const cargo = (leg: Leg) => Math.min(3, legs.indexOf(leg));
 export const targetNames: Record<Leg, string> = {
@@ -76,9 +76,10 @@ export const targetNames: Record<Leg, string> = {
   splash2: 'Amber float 02',
   splash3: 'Amber float 03',
   meeting: 'Tin Bell Anchorage',
-  inlet: 'Icehouse channel',
-  berth: 'Lowhook ice pier',
-  release: 'Marl · ice shed',
+  inlet: 'Old Spool channel',
+  berth: 'Old Spool dock',
+  yard: 'Reel Rat yard',
+  release: 'Marl · Winch Hall',
   escort: 'Marl’s floatplane',
   flight: 'Pelican home buoy',
   complete: 'Pelican Key',
@@ -95,6 +96,8 @@ export function target(leg: Leg, m: Soundings): Point {
       return m.approach;
     case 'berth':
       return m.moor;
+    case 'yard':
+      return m.guards[0];
     case 'release':
       return m.pilot;
     case 'escort':
@@ -106,6 +109,7 @@ export function target(leg: Leg, m: Soundings): Point {
   }
 }
 export type Tide = Point & {
+  duel: Duel;
   leg: Leg;
   a: number;
   speed: number;
@@ -133,7 +137,7 @@ export function openTide(leg: Leg, m: Soundings): Tide {
               ? m.meet
               : leg === 'berth'
                 ? m.approach
-                : leg === 'release'
+                : leg === 'yard' || leg === 'release'
                   ? m.pier
                   : leg === 'escort'
                     ? m.pilot
@@ -142,6 +146,7 @@ export function openTide(leg: Leg, m: Soundings): Tide {
                       : m.homeLand;
   return {
     ...from,
+    duel: yard(m.guards),
     leg,
     a: leg === 'flight' ? Math.PI : 0,
     speed: 0,
@@ -184,7 +189,7 @@ export function contextUse(s: Tide, m: Soundings) {
 export function useTide(s: Tide, m: Soundings) {
   if (!contextUse(s, m)) return;
   if (s.leg === 'berth') {
-    move(s, 'release');
+    move(s, 'yard');
     s.x = m.pier.x;
     s.y = m.pier.y;
     s.speed = 0;
@@ -204,7 +209,14 @@ export function useTide(s: Tide, m: Soundings) {
     s.speed = 0;
   }
 }
-type Input = { x: number; y: number; brake: boolean; run: boolean };
+type Input = {
+  x: number;
+  y: number;
+  brake: boolean;
+  run: boolean;
+  shoot?: boolean;
+  aim?: Point;
+};
 type Terrain = {
   water: (p: Point, r: number) => boolean;
   foot: (p: Point, r: number) => boolean;
@@ -220,6 +232,21 @@ export function sail(
   if (s.leg === 'complete') return;
   s.clock += dt;
   s.age += dt;
+  const engaged = s.leg === 'yard';
+  tickYard(s.duel, s, dt, s.clock, engaged, (p) => terrain.foot(p, 6));
+  if (i.shoot && s.leg !== 'flight') fire(s.duel, s, s.a, i.aim, engaged);
+  if (engaged) {
+    if (!s.duel.hearts) {
+      const retries = s.duel.retries + 1;
+      Object.assign(s, openTide('yard', m));
+      s.duel.retries = retries;
+      return;
+    }
+    if (!remaining(s.duel)) {
+      move(s, 'release');
+      s.duel.pops = [];
+    }
+  }
   const goal = target(s.leg, m);
   const norm = Math.hypot(i.x, i.y),
     foot = walking(s.leg),
@@ -314,6 +341,11 @@ export function sail(
     }
   }
 }
+export function focus(s: Tide, m: Soundings) {
+  return s.leg === 'yard'
+    ? (closestRat(s.duel, s) ?? m.pilot)
+    : target(s.leg, m);
+}
 export function brief(s: Tide) {
   switch (s.leg) {
     case 'splash1':
@@ -346,10 +378,24 @@ export function brief(s: Tide) {
         '02 / THE DOUBLE-CROSS',
         'Deal called off',
         s.leg === 'inlet'
-          ? 'Marl is stranded. Follow the channel northeast to the ice pier.'
-          : 'Slow by the ice pier and use E / Use to tie up. Go ashore for Marl.',
+          ? 'Marl is stranded. Follow the channel to Old Spool Cay.'
+          : 'Slow beside the island dock. Press E / Use to go ashore.',
         'KIT / DECK',
-        'Buyer’s gone. He cut the ice barge loose! Marl put down at Lowhook. Forget the reels. Go get him.',
+        'Buyer took off! His Reel Rats have Marl boxed in at Winch Hall. Forget the tins. Get him off that island.',
+      ];
+    case 'yard':
+      return [
+        '02 / THE DOUBLE-CROSS',
+        'Reel Rats',
+        'Defeat the Reel Rats on Old Spool Cay: ' +
+          (s.duel.rats.length - remaining(s.duel)) +
+          ' / ' +
+          s.duel.rats.length +
+          '. G / Attack fires ahead; click or tap a rival to aim.',
+        'MARL / WINCH HALL',
+        s.duel.retries
+          ? 'Back on the dock. Your spare mag is full. I’m still here!'
+          : 'I can hear those tin helmets rattling outside. Romy, I could use a hand.',
       ];
     case 'release':
       return [
@@ -357,16 +403,16 @@ export function brief(s: Tide) {
         'Feet on the boards',
         s.working
           ? 'Keep the shutter raised. Stay beside Marl.'
-          : 'Walk inland from the pier. Lift the fallen shutter beside Marl with E / Use.',
-        'MARL / ICE SHED',
-        'Here! That barge tore the shutter off its track. My floatplane is still tied up by the ice.',
+          : 'The yard is clear. Find Marl at Winch Hall and lift the shutter with E / Use.',
+        'MARL / WINCH HALL',
+        'Here! They dropped the shutter. Get it off the track and we can take my plane.',
       ];
     case 'escort':
       return [
         '03 / THE RETURN',
         'Three seats home',
         'Lead Marl back to the floatplane on foot. Wait for him, then E / Use to board.',
-        'ROMY / ICE PIER',
+        'ROMY / OLD SPOOL CAY',
         'Kit’s got the skiff. Stay behind me, Marl. Nobody gets left with the bill.',
       ];
     case 'flight':

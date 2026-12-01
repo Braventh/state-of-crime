@@ -2,25 +2,15 @@
 
 ## Glass Tide · opening mission
 
-New players start at the helm of a skiff off Pelican Key. Romy steers, Kit works the deck, and Marl flies three stolen film canisters to Tin Bell. Follow the plane with **WASD / arrows** or the on-screen pad; slow alongside each amber float (**Space / Brake**) until Kit has it aboard. The buyer cuts an ice barge loose at the meeting, leaving the sale worthless and Marl stranded.
+Start at the helm of a skiff off Pelican Key, with a pistol already equipped. Romy steers, Kit works the deck, and Marl flies three stolen film canisters to Tin Bell. Follow the plane with **WASD / arrows** or the on-screen pad; slow alongside each amber float (**Space / Brake**) until Kit has it aboard. The buyer leaves without paying. His crew, the Reel Rats, have trapped Marl at Winch Hall.
 
-Follow the new marker to Lowhook. Brake at the ice pier and press **E / Use** to tie up. Walk east to the net loft, raise the jammed shutter and wait beside Marl. Walk back together and board. Steer the floatplane west yourself, slow inside the Pelican landing ring and use **E / Use** to touch down. Free roam opens on foot at Pelican Steps; the cross-island road lies north.
+Sail to **Old Spool Cay**, a detached soundstage island. Brake at its dock and press **E / Use** to go ashore. The four Reel Rats launch bright bouncing sparks and guard the route to Winch Hall. Walk and use **G / Attack**, or click/tap a rival, to fire the arcade pistol. The mission magazine refills automatically; losing all three hearts restarts the island encounter, not the boat trip. Only after all four rivals fall can Romy free Marl. Lead him back to the plane, fly west yourself, and use **E / Use** to land inside the Pelican ring. Walk north from Pelican Steps into free roam.
 
-**Already playing?** Existing players keep their land start, notes, pockets and story. Open **Field Guide → Take the helm** to start or resume. **Go ashore** leaves the mission without losing its latest checkpoint. Once complete, the guide offers a replay. The independent mission log never writes the older save slots.
+**Existing saves:** On first loading this edition, even a player in Small Change starts at the armed helm. The old mission is no longer offered in the game. No reset or menu step is needed. Old chapter data, notes, cash, guns and rounds are retained; players without a pistol receive one with twelve free-roam rounds. The mission magazine is separate. Subsequent visits resume the new mission checkpoint or the free roam that player chose. **Field Guide → Go ashore** suspends the mission. Once complete, the guide offers a replay.
 
-**Source versus adaptation.** [VGC’s Gone Fishing walkthrough](https://www.videogameschronicle.com/guide/gta-6-gone-fishing-mission-walkthrough/) and [Game8’s mission guide](https://game8.co/games/GTA-6/archives/638545) describe Jason piloting the boat, Cal retrieving Donnie’s air drops, the failed meeting, Donnie’s on-foot rescue, the seaplane return and a car epilogue. [Rockstar’s synopsis](https://www.rockstargames.com/VI) gives the setting, not the sequence. Glass Tide skips the preceding prologue. Its three film reels, characters, buyer, net-loft accident, shutter interaction, escort, dialogue and hand-drawn vehicles are original. There is no camp assault or car epilogue: the player flies directly back into free roam.
+**Source versus adaptation.** [VGC’s Gone Fishing walkthrough](https://www.videogameschronicle.com/guide/gta-6-gone-fishing-mission-walkthrough/) and [Game8’s mission guide](https://game8.co/games/GTA-6/archives/638545) describe Jason piloting the boat, Cal retrieving Donnie’s air drops, the failed meeting, Donnie’s on-foot rescue, the seaplane return and a car epilogue. [Rockstar’s synopsis](https://www.rockstargames.com/VI) gives the setting, not the sequence. Glass Tide skips the prologue and car epilogue. Its three film reels, island, Reel Rats, Winch Hall encounter, escort, dialogue and vehicle art are original.
 
-## The Borrowed Hour · optional previous chapter
-
-Kit took two deposits on one coupe. Now Blythe Morrow is about to auction it on live radio. Walk up to **Pelican Dispatch**, press **E** (touch: **Use**), then choose **Take the midnight slot**. Romy wants both buyers on the record before Kit makes another promise.
-
-1. **Small Change** — Cross the keys to Glassfin Canteen. Play the cook’s three-key counter jingle to recover the first buyer’s message.
-2. **The Vacancy Choir** — Follow Latch Causeway to Sundown Motor Court on Last Exit Strand. Take a field recorder to the two outdoor mics: hear the second buyer under the vacancy sign and get Kit’s answer by the pool.
-3. **Last Light Live** — Cross Salt Gate, press the three accounts into one master at Pearl Exchange, then choose who takes the mic at Lantern Hall. Spend the couple’s yard fund on refunds, or offer the buyers their lease. The Pelican yard sign and the station’s closing message reflect the decision; the arcade wallet is separate.
-
-Mint diamonds mark the next stop. Park and use the marker on foot. **Field Guide** shows the journal and a suggested route. You can hide the markers, detour or walk away at any time. The jingle has visual clues and optional sound is not needed to play. Each completed interaction saves its story checkpoint locally, independently of field notes, cash, equipment and ammunition. Reload returns Romy to Pelican without undoing the story. After the ending, all roads remain open.
-
-The couple-centered premise and tropical coast draw on broad themes in [Rockstar’s official GTA VI introduction](https://www.rockstargames.com/VI); this route, double-sale story, characters, dialogue, music and missions are original, not a reconstruction of that game’s plot or mission order.
+## Free roam
 
 | Action                                                             | Control                               |
 | ------------------------------------------------------------------ | ------------------------------------- |

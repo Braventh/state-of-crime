@@ -21,6 +21,19 @@ import {
   type Point,
 } from './world.ts';
 
+export function plotBeacon(c: CanvasRenderingContext2D, p: Point) {
+  const x = (p.x * c.canvas.width) / WIDTH,
+    y = ((p.y - NORTH) * c.canvas.height) / HEIGHT;
+  c.save();
+  c.translate(x, y);
+  c.rotate(Math.PI / 4);
+  c.fillStyle = '#81ffd9';
+  c.fillRect(-3, -3, 6, 6);
+  c.strokeStyle = '#153d3c';
+  c.strokeRect(-3, -3, 6, 6);
+  c.restore();
+}
+
 export function paintChart(
   c: CanvasRenderingContext2D,
   detail = false,

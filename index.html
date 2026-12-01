@@ -40,7 +40,7 @@
           id="game"
           tabindex="0"
           role="application"
-          aria-label="Walk or drive with WASD or arrows. F to enter or exit vehicles, E to use story stops, notes or garage, G to attack, Space to brake, Escape for the Field Guide."
+          aria-label="Walk or drive with WASD or arrows. F to enter or exit vehicles, E to use notes or garage, G to attack, Space to brake, Escape for the Field Guide."
         ></div>
         <div class="objective">
           <div class="eyebrow">
@@ -116,17 +116,6 @@
             </div>
           </section>
         </div>
-        <dialog
-          id="story"
-          aria-labelledby="story-title"
-          aria-describedby="story-body"
-        >
-          <div class="eyebrow" id="story-kicker"></div>
-          <h2 id="story-title"></h2>
-          <p id="story-body"></p>
-          <p id="story-feedback" role="status"></p>
-          <div class="dialog-actions" id="story-choices"></div>
-        </dialog>
         <div id="modal" hidden>
           <section
             role="dialog"
@@ -141,19 +130,6 @@
               <b>GLASS TIDE / OPENING MISSION</b>
               <p id="sea-journal"></p>
               <button id="sea-switch" type="button">Take the helm</button>
-            </section>
-            <section
-              class="journal-card"
-              id="land-journal"
-              aria-label="Campaign journal"
-            >
-              <b>CAMPAIGN JOURNAL / THE BORROWED HOUR</b>
-              <p id="journal"></p>
-              <button id="tracking" type="button">Hide story markers</button>
-              <small id="campaign-save"
-                >Story checkpoints save separately from field notes and
-                gear.</small
-              >
             </section>
             <p id="dialog-body"></p>
             <label id="drive-setting" for="drive-mode"

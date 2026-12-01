@@ -5,6 +5,9 @@ export const emptyInventory = (): Inventory => ({
   rounds: 0,
 });
 const slot = 'sold-as-is:pockets:v1';
+export function starterPockets(p: Inventory): Inventory {
+  return p.hasPistol ? p : { ...p, hasPistol: true, rounds: p.rounds + 12 };
+}
 
 export function loadInventory(storage: Pick<Storage, 'getItem'>): Inventory {
   try {

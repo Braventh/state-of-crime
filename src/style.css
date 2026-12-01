@@ -371,10 +371,12 @@ button[data-key] {
 #touch.in-car [data-key='Gear'],
 #touch.at-sea [data-key='KeyF'],
 #touch.at-sea [data-key='Gear'],
-#touch.at-sea [data-key='KeyG'],
 #touch.in-car [data-key='KeyG'],
 #touch:not(.in-car) [data-key='Space'] {
   display: none;
+}
+#touch.at-sea [data-key='KeyG'] {
+  display: block;
 }
 @media (pointer: coarse) {
   #touch {

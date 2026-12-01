@@ -3,7 +3,7 @@ import { CharacterView } from './characters.ts';
 import {
   aboard,
   cargo,
-  target,
+  focus,
   walking,
   type Tide,
   type Soundings,
@@ -52,7 +52,7 @@ export function soundChart(c: CanvasRenderingContext2D, s: Tide, m: Soundings) {
   c.setLineDash([2, 2]);
   c.stroke();
   c.setLineDash([]);
-  const goal = target(s.leg, m);
+  const goal = focus(s, m);
   c.fillStyle = '#ffd07f';
   c.fillRect(px(goal) - 2, py(goal) - 2, 5, 5);
   c.save();
@@ -216,7 +216,7 @@ export class TideView {
   }
   draw(s: Tide, m: Soundings, reduced: boolean) {
     const g = this.g.clear(),
-      goal = target(s.leg, m),
+      goal = focus(s, m),
       t = reduced ? 0 : s.clock;
     if (!walking(s.leg)) this.skipper.hide();
     if (!walking(s.leg) && s.leg !== 'berth') this.pilot.hide();
@@ -324,8 +324,85 @@ export class TideView {
     else if (aboard(s.leg)) hull(g, s, s.a, s.speed, t, true, cargo(s.leg));
     else if (walking(s.leg)) {
       hull(g, { x: m.moor.x, y: m.moor.y + 14 }, -0.3, 0, t);
-      this.skipper.draw(s.x, s.y, s.a, undefined, s.speed > 100);
+      const tracer = s.duel.flash;
+      const face = tracer
+        ? Math.atan2(tracer.to.y - s.y, tracer.to.x - s.x)
+        : s.a;
+      this.skipper.draw(
+        s.x,
+        s.y,
+        face,
+        tracer ? { action: 'shoot', phase: 1 - tracer.t / 0.16 } : undefined,
+        s.speed > 100,
+      );
     }
+    if (s.leg === 'yard') {
+      for (const [i, rat] of s.duel.rats.entries()) {
+        const { x, y } = rat;
+        if (!rat.hp) {
+          if (rat.hit)
+            g.lineStyle(3, ivory, rat.hit / 0.35).strokeCircle(
+              x,
+              y - 8,
+              18 - 20 * rat.hit,
+            );
+          continue;
+        }
+        const bob = reduced ? 0 : Math.sin(t * 6 + i) * 1.5;
+        g.fillStyle(dark, 0.35).fillEllipse(x, y, 20, 7);
+        g.fillStyle(dark)
+          .fillRect(x - 6, y - 11, 5, 12)
+          .fillRect(x + 2, y - 11, 5, 12);
+        g.fillStyle(rat.hit ? ivory : 0xb54f56).fillRoundedRect(
+          x - 9,
+          y - 22 + bob,
+          19,
+          15,
+          4,
+        );
+        g.fillStyle(0xd98b69)
+          .fillCircle(x, y - 23 + bob, 8)
+          .fillStyle(dark)
+          .fillRect(x - 7, y - 26 + bob, 15, 5);
+        g.fillStyle(0xffe491)
+          .fillRect(x - 4, y - 25 + bob, 3, 2)
+          .fillRect(x + 2, y - 25 + bob, 3, 2);
+        g.fillStyle(0x34434a)
+          .fillTriangle(
+            x - 7,
+            y - 27 + bob,
+            x - 9,
+            y - 35 + bob,
+            x - 1,
+            y - 29 + bob,
+          )
+          .fillTriangle(
+            x + 8,
+            y - 27 + bob,
+            x + 9,
+            y - 35 + bob,
+            x + 1,
+            y - 29 + bob,
+          );
+        g.fillStyle(dark)
+          .fillRect(x - 9, y - 41, 19, 4)
+          .fillStyle(0xff8d77)
+          .fillRect(x - 8, y - 40, rat.hp * 8, 2);
+      }
+      for (const b of s.duel.pops)
+        g.lineStyle(2, 0xff8d88)
+          .strokeCircle(b.x, b.y - 6, 5)
+          .fillStyle(ivory)
+          .fillCircle(b.x, b.y - 6, 2);
+      if (s.duel.safe > 0)
+        g.lineStyle(2, red, 0.65).strokeEllipse(s.x, s.y, 24, 13);
+    }
+    const f = s.duel.flash;
+    if (f)
+      g.lineStyle(2, 0xffefaa, Math.min(1, f.t * 9))
+        .lineBetween(f.from.x, f.from.y - 9, f.to.x, f.to.y - 9)
+        .fillStyle(ivory)
+        .fillCircle(f.to.x, f.to.y - 9, 3);
     if (progress) {
       const pct = Math.min(1, s.work / (walking(s.leg) ? 1.35 : 0.65));
       g.fillStyle(dark)
@@ -339,15 +416,17 @@ export class TideView {
         : 'AIR DROP'
       : s.leg === 'meeting'
         ? 'TIN BELL BUYER'
-        : s.leg === 'release'
-          ? 'MARL · SHUTTER'
-          : s.leg === 'escort'
-            ? 'FLOATPLANE'
-            : s.leg === 'flight'
-              ? 'PELICAN · LAND'
-              : s.leg === 'berth'
-                ? 'ICE PIER'
-                : 'CHANNEL';
+        : s.leg === 'yard'
+          ? 'REEL RAT'
+          : s.leg === 'release'
+            ? 'MARL · SHUTTER'
+            : s.leg === 'escort'
+              ? 'FLOATPLANE'
+              : s.leg === 'flight'
+                ? 'PELICAN · LAND'
+                : s.leg === 'berth'
+                  ? 'SPOOL DOCK'
+                  : 'CHANNEL';
     this.label
       .setText(caption)
       .setPosition(goal.x, goal.y - r / 2 - 9)

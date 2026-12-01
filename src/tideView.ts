@@ -9,20 +9,23 @@ import {
   type Soundings,
 } from './tideRun.ts';
 import type { Point } from './world.ts';
-import { islands } from './world.ts';
+import { landforms, rescueIsland, skiffPiers } from './world.ts';
 
 type Ink = Phaser.GameObjects.Graphics;
 export function soundChart(c: CanvasRenderingContext2D, s: Tide, m: Soundings) {
   const w = c.canvas.width,
     h = c.canvas.height,
-    sx = w / 1960,
-    sy = h / 850;
+    right = rescueIsland.x + rescueIsland.w + 70,
+    bottom = rescueIsland.y + rescueIsland.h + 36,
+    sx = w / (right - 250),
+    sy = h / (bottom - 460);
   const px = (p: Point) => (p.x - 250) * sx,
     py = (p: Point) => (p.y - 460) * sy;
   c.fillStyle = '#255259';
   c.fillRect(0, 0, w, h);
-  for (const b of islands) {
-    if (b.x > 2210 || b.x + b.w < 250) continue;
+  for (const b of landforms) {
+    if (b.x > right || b.x + b.w < 250 || b.y + b.h < 460 || b.y > bottom)
+      continue;
     c.beginPath();
     b.coast.forEach((p, i) =>
       i ? c.lineTo(px(p), py(p)) : c.moveTo(px(p), py(p)),
@@ -31,6 +34,9 @@ export function soundChart(c: CanvasRenderingContext2D, s: Tide, m: Soundings) {
     c.fillStyle = '#809a79';
     c.fill();
   }
+  c.fillStyle = '#d9bc88';
+  for (const b of [skiffPiers.spool, skiffPiers.pelican])
+    c.fillRect(px(b), py(b), Math.max(1, b.w * sx), Math.max(1, b.h * sy));
   const path = [
     m.launch,
     ...m.drops,

@@ -245,7 +245,41 @@ export const islands = [...rattlechainKeys, strand, ward];
 export const mainland = key('Mainland', mainlandCoast),
   beach = key('Foamline Beach', barrierCoast);
 export const backwaters = pools.map((p) => key('Cinder Backwater', p));
-export const landforms = [...islands, mainland, beach];
+export const rescueIsland = key('Old Spool Cay', [
+  [2042, 1168],
+  [2080, 1110],
+  [2125, 1096],
+  [2164, 1046],
+  [2230, 1057],
+  [2278, 1032],
+  [2317, 1055],
+  [2385, 1037],
+  [2447, 1080],
+  [2451, 1127],
+  [2501, 1162],
+  [2474, 1216],
+  [2494, 1248],
+  [2436, 1271],
+  [2384, 1315],
+  [2338, 1298],
+  [2288, 1318],
+  [2230, 1280],
+  [2192, 1298],
+  [2160, 1273],
+  [2123, 1272],
+  [2100, 1227],
+  [2062, 1225],
+]);
+export const rescueYard = {
+  floor: { x: 2116, y: 1124, w: 289, h: 99 },
+  positions: points([
+    [2144, 1144],
+    [2208, 1207],
+    [2256, 1131],
+    [2334, 1204],
+  ]),
+};
+export const landforms = [...islands, mainland, beach, rescueIsland];
 
 export const campaignStops = {
   pelican: { x: 420, y: 522, name: 'Pelican Dispatch' },
@@ -601,7 +635,8 @@ export type Front =
   | 'sluice'
   | 'sugar'
   | 'ranger'
-  | 'beachclub';
+  | 'beachclub'
+  | 'winch';
 export type Building = Box & { label?: string; front?: Front };
 export const buildings: Building[] = [
   { x: 231, y: 407, w: 171, h: 73, label: 'PELICAN SERVICE' },
@@ -682,6 +717,9 @@ export const buildings: Building[] = [
   { x: 7753, y: 171, w: 127, h: 108, label: 'GULL HOTEL' },
   { x: 7732, y: 774, w: 60, h: 60, label: 'SURF RENTALS' },
   { x: 6927, y: 1043, w: 50, h: 32, label: 'TALLY KIOSK' },
+  { x: 2304, y: 1078, w: 109, h: 44, front: 'winch' },
+  { x: 2184, y: 1078, w: 58, h: 30, label: 'REEL STORE' },
+  { x: 2257, y: 1233, w: 80, h: 34, label: 'PAINT SHOP' },
 ];
 export const sights = [
   {
@@ -713,15 +751,16 @@ export const sights = [
 export const skiffPiers = {
   pelican: { x: 443, y: 875, w: 30, h: 125 },
   lowhook: { x: 1868, y: 834, w: 111, h: 28 },
+  spool: { x: 1972, y: 1152, w: 158, h: 50 },
 };
 export const skiffStops = {
   launch: { x: 500, y: 982, name: 'Pelican Slip' },
   cargo: { x: 960, y: 1030, name: 'Spindle Buoy' },
   meet: { x: 1560, y: 1025, name: 'Tin Bell Anchorage' },
-  approach: { x: 1808, y: 952, name: 'Icehouse Reach' },
-  moor: { x: 1839, y: 848, name: 'Lowhook Ice Pier' },
-  land: { x: 1879, y: 848, name: 'Ice Pier Steps' },
-  rescue: { x: 2028, y: 848, name: 'Icehouse Net Loft' },
+  approach: { x: 1820, y: 1110, name: 'Spool Sound' },
+  moor: { x: 1942, y: 1177, name: 'Old Spool Landing' },
+  land: { x: 1985, y: 1177, name: 'Cay Pier Steps' },
+  rescue: { x: 2360, y: 1177, name: 'Winch Hall Yard' },
   home: { x: 458, y: 979, name: 'Pelican Steps' },
 } as const;
 export const skiffDrops = [
@@ -740,6 +779,7 @@ export const docks: Box[] = [
   { x: 50, y: 473, w: 66, h: 13 },
   { x: 52, y: 505, w: 62, h: 13 },
   skiffPiers.lowhook,
+  skiffPiers.spool,
   skiffPiers.pelican,
   { x: 1889, y: 866, w: 72, h: 13 },
   { x: 4370, y: 711, w: 82, h: 13 },
@@ -783,7 +823,8 @@ export function onIsland(p: Point, b: Island, margin = 0) {
 }
 export const allDecks = [...bridges, ...newDecks];
 export function placeName(p: Point) {
-  if (inBox(p, skiffPiers.lowhook)) return skiffStops.moor.name;
+  if (inBox(p, skiffPiers.spool)) return skiffStops.moor.name;
+  if (inBox(p, skiffPiers.lowhook)) return 'Lowhook Ice Pier';
   if (inBox(p, skiffPiers.pelican)) return skiffStops.launch.name;
   for (const b of [footbridge, ...allDecks]) if (inBox(p, b)) return b.name;
   if (onIsland(p, mainland)) return mainlandDistrict(p);
@@ -837,6 +878,7 @@ function placePalms() {
       y: rand() * SOUTH,
     };
     if (
+      !inBox(p, rescueIsland) &&
       landforms.some((b) => onIsland(p, b, 14)) &&
       !keepClear.some((b) => inBox(p, b, -18))
     ) {

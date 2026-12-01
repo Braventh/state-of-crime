@@ -1,5 +1,7 @@
 import {
   landforms,
+  rescueIsland,
+  rescueYard,
   mainland,
   beach,
   backwaters,
@@ -160,6 +162,27 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
       }
     c.restore();
   }
+  if (near(rescueIsland)) {
+    const f = rescueYard.floor;
+    fill(c, '#a28d74', f.x - 4, f.y - 4, f.w + 8, f.h + 8);
+    c.fillStyle = concrete;
+    c.fillRect(f.x, f.y, f.w, f.h);
+    for (let x = f.x + 4; x < f.x + f.w - 8; x += 16) {
+      fill(c, '#ceab84', x, f.y + 4, 8, 3);
+      fill(c, '#677d79', x, f.y + f.h - 7, 8, 3);
+    }
+    // Painted performance marks, flush with the apron.
+    for (const [i, p] of rescueYard.positions.entries()) {
+      c.strokeStyle = i % 2 ? '#817b55' : '#9a7461';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(p.x, p.y, 10, 0, 2 * Math.PI);
+      c.stroke();
+      txt(c, String(i + 1), p.x, p.y + 3, 9, '#67624f');
+    }
+    txt(c, 'OLD SPOOL / SOUNDSTAGE', 2261, 1181, 10, '#616c65');
+    txt(c, 'PAINT SHOP', 2297, 1258, 8, '#6b6551');
+  }
   for (const b of backwaters.filter(near)) {
     traceCoast(c, b);
     c.strokeStyle = '#9aab81';
@@ -193,7 +216,7 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
         upright ? b.w : 4,
         upright ? 4 : b.h,
       );
-    if (b === skiffPiers.lowhook || b === skiffPiers.pelican) {
+    if (Object.values(skiffPiers).includes(b)) {
       const x = b.x + 6,
         y = b.y + (upright ? b.h - 10 : 5);
       fill(c, '#624e41', x, y, 9, 8);
@@ -370,6 +393,8 @@ export function paintWorld(c: C, atlas: CanvasImageSource, chunk: Box) {
     txt(c, ['TICKET', 'SKIFF', 'LIFT'][i], p.x, p.y + 3, 8, '#515d56');
   }
   txt(c, 'ICEHOUSE NET LOFT', 2028, 865, 8, '#344f4e');
+  fill(c, '#58484b', 2057, 1163, 81, 13);
+  txt(c, 'OLD SPOOL CAY', 2097, 1173, 9, '#ffe0a1');
   txt(c, 'PELICAN SLIP', 458, 898, 8, '#354742');
   fill(c, '#345754', 358, 498, 111, 14);
   txt(c, 'PELICAN DISPATCH', 414, 509, 10, '#f6ddaa');

@@ -70,6 +70,8 @@ test('a skiff has a hull-wide channel to collect cargo and tie up below the iceh
     assert.ok(!walkable(water, 7));
   }
   traverse([skiffStops.land, skiffStops.rescue, skiffStops.land], onFoot);
+  assert.equal(placeName(skiffStops.land), skiffStops.moor.name);
+  assert.equal(placeName(skiffStops.home), skiffStops.launch.name);
   traverse([[720, 984], skiffStops.launch], boat);
   traverse([skiffStops.home, [458, 775]], onFoot);
 });

@@ -1,8 +1,16 @@
 # State of Crime: Sold As Is
 
-Start **State of Crime** in free roam beside Sunday Best at Pelican Service. The same open roads lead through the Rattlechain Isles, Last Exit Strand and Giltwater City. You can visit all three without taking a mission.
+## Glass Tide · opening mission
 
-## The Borrowed Hour
+New players start at the helm of a skiff off Pelican Key. Romy steers, Kit works the deck, and Marl flies three stolen film canisters to Tin Bell. Follow the plane with **WASD / arrows** or the on-screen pad; slow alongside each amber float (**Space / Brake**) until Kit has it aboard. The buyer cuts an ice barge loose at the meeting, leaving the sale worthless and Marl stranded.
+
+Follow the new marker to Lowhook. Brake at the ice pier and press **E / Use** to tie up. Walk east to the net loft, raise the jammed shutter and wait beside Marl. Walk back together and board. Steer the floatplane west yourself, slow inside the Pelican landing ring and use **E / Use** to touch down. Free roam opens on foot at Pelican Steps; the cross-island road lies north.
+
+**Already playing?** Existing players keep their land start, notes, pockets and story. Open **Field Guide → Take the helm** to start or resume. **Go ashore** leaves the mission without losing its latest checkpoint. Once complete, the guide offers a replay. The independent mission log never writes the older save slots.
+
+**Source versus adaptation.** [VGC’s Gone Fishing walkthrough](https://www.videogameschronicle.com/guide/gta-6-gone-fishing-mission-walkthrough/) and [Game8’s mission guide](https://game8.co/games/GTA-6/archives/638545) describe Jason piloting the boat, Cal retrieving Donnie’s air drops, the failed meeting, Donnie’s on-foot rescue, the seaplane return and a car epilogue. [Rockstar’s synopsis](https://www.rockstargames.com/VI) gives the setting, not the sequence. Glass Tide skips the preceding prologue. Its three film reels, characters, buyer, net-loft accident, shutter interaction, escort, dialogue and hand-drawn vehicles are original. There is no camp assault or car epilogue: the player flies directly back into free roam.
+
+## The Borrowed Hour · optional previous chapter
 
 Kit took two deposits on one coupe. Now Blythe Morrow is about to auction it on live radio. Walk up to **Pelican Dispatch**, press **E** (touch: **Use**), then choose **Take the midnight slot**. Romy wants both buyers on the record before Kit makes another promise.
 
@@ -34,7 +42,7 @@ Taking an occupied vehicle pulls its driver out. Some fight back, some chase, an
 
 Keep right on two-way bridges: for Bottle Strait eastbound, use the lane south of the center stripe. A car left in the opposite lane can hold up the queue; get back in and pull clear to let it move. Turns are tighter at low speed and wider at high speed. Press the opposite direction for a tight U-turn instead of a wide arc. The default needs no mouse. Optional **Cursor steering** in the Field Guide uses W/Up to drive toward the pointer, S/Down to brake and reverse, and A/D for manual steering. The preference is remembered on this browser.
 
-Refresh or choose **Return to Pelican** to start beside the coupe. Landmarks already discovered are remembered locally. A save from the parked Lot Lizard chapter contributes valid field notes only: its stage and checkpoint never resume the mission, and the original save is left intact.
+In free roam, refresh or choose **Return to Pelican** to start beside the coupe. Landmarks already discovered are remembered locally. A save from the parked Lot Lizard chapter contributes valid field notes only: its stage and checkpoint never resume the mission, and the original save is left intact.
 
 Wagons, cabs, marked cruisers and foot patrols share the five keys. Residents may flee or fight back. Actor poses, traffic, combat effects and sea crests all follow the scene clock. At rest the island runs at eight ambient frames per second for up to one minute, then sleeps until input; reduced motion skips that ambient interval. The Field Guide and hidden tabs stop the loop immediately. See [the island design and visual sources](ISLANDS.md) for the road route and original geography.
 

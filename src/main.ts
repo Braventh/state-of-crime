@@ -77,6 +77,23 @@ import {
 import { Crashes } from './crashes.ts';
 import { drawFire, drawSmoke, WreckView } from './vehicleEffects.ts';
 import { toggleVehicle, vehiclePrompt } from './vehicles.ts';
+import {
+  brief,
+  cargo,
+  contextUse,
+  loadSea,
+  openTide,
+  sail,
+  saveSea,
+  sound,
+  target as seaTarget,
+  targetNames,
+  useTide,
+  walking,
+  type Tide,
+  type Logbook,
+} from './tideRun.ts';
+import { TideView, soundChart } from './tideView.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as T;
@@ -139,6 +156,10 @@ const drivingTips = {
 class Isles extends Phaser.Scene {
   state = fresh();
   campaign = freshCampaign();
+  logbook: Logbook = { leg: 'splash1', ashore: false };
+  sea?: Tide;
+  tideView!: TideView;
+  voyageReplay = false;
   tracking = true;
   hasDriven = false;
   remainder = 0;
@@ -260,11 +281,13 @@ class Isles extends Phaser.Scene {
     try {
       this.state = fresh(loadNotes(localStorage));
       this.campaign = loadCampaign(localStorage);
+      this.logbook = loadSea(localStorage);
       this.combat = freshCombat(loadInventory(localStorage));
       this.savedPockets = { ...this.combat.inventory };
     } catch {
       /* Free roam works without storage. */
     }
+    if (!this.logbook.ashore) this.sea = openTide(this.logbook.leg, sound);
     const sheet = this.makeArt(
       'coupe',
       CELL * COLS,
@@ -284,11 +307,13 @@ class Isles extends Phaser.Scene {
     this.traffic = new TrafficView(this);
     this.wreckView = new WreckView(this);
     this.effects = this.add.graphics().setDepth(HEIGHT + 1);
+    this.tideView = new TideView(this);
     this.updateWater = createWaterOverlay(this, openWater, NORTH - 1);
     this.events.once('shutdown', () => {
       clearTimeout(this.ambientTimer);
       this.traffic.destroy();
       this.wreckView.destroy();
+      this.tideView.destroy();
       this.person.destroy();
       for (const view of this.residents.values()) view.destroy();
       this.residents.clear();
@@ -348,7 +373,7 @@ class Isles extends Phaser.Scene {
       e.preventDefault();
       if (e.code === 'KeyE' && !e.repeat) this.queued = 'use';
       if (e.code === 'KeyF' && !e.repeat) this.queued = 'vehicle';
-      if (!this.state.driving && !e.repeat) {
+      if (!this.sea && !this.state.driving && !e.repeat) {
         if (e.code === 'KeyG') this.attack = {};
         if (/^Digit[123]$/.test(e.code)) {
           const selected = gear[Number(e.code.slice(-1)) - 1];
@@ -397,6 +422,7 @@ class Isles extends Phaser.Scene {
       trackMouse(e);
       if (
         e.button !== 0 ||
+        this.sea ||
         this.open ||
         this.combat.gameOver ||
         this.state.driving
@@ -416,6 +442,7 @@ class Isles extends Phaser.Scene {
       el('game').focus({ preventScroll: true }),
     );
     el('help').onclick = () => this.dialog();
+    el('sea-switch').onclick = () => this.switchCoast();
     el('tracking').onclick = () => {
       this.tracking = !this.tracking;
       this.refreshGuide();
@@ -441,7 +468,10 @@ class Isles extends Phaser.Scene {
     };
     el('resume').onclick = () => this.close();
     el('retry').onclick = () => this.restart();
-    el('restart').onclick = () => this.restart();
+    el('restart').onclick = () => {
+      if (this.sea) this.switchCoast();
+      this.restart();
+    };
     for (const btn of document.querySelectorAll<HTMLButtonElement>(
       '[data-key]',
     )) {
@@ -519,7 +549,7 @@ class Isles extends Phaser.Scene {
   }
   center() {
     const s = this.state;
-    const p = s.driving ? s.car : s.person;
+    const p = this.sea ?? (s.driving ? s.car : s.person);
     this.cameras.main.centerOn(p.x, p.y);
     this.updateChunks();
   }
@@ -632,6 +662,19 @@ class Isles extends Phaser.Scene {
     el('resume').focus({ preventScroll: true });
   }
   refreshGuide() {
+    el('sea-journal').textContent = this.sea
+      ? brief(this.sea)[2]
+      : this.logbook.leg === 'complete'
+        ? '✓ Marl brought home · free roam'
+        : this.logbook.leg === 'splash1'
+          ? 'Romy and Kit crew a skiff off Pelican.'
+          : 'Checkpoint: ' + targetNames[this.logbook.leg];
+    el('sea-switch').textContent = this.sea
+      ? 'Go ashore · keep checkpoint'
+      : this.logbook.leg === 'complete'
+        ? 'Replay Glass Tide'
+        : 'Take the helm';
+    el('land-journal').hidden = !!this.sea;
     el('journal').textContent = journal(this.campaign);
     el('tracking').hidden = this.campaign.stage === 'done';
     el('tracking').textContent = this.tracking
@@ -647,14 +690,201 @@ class Isles extends Phaser.Scene {
       this.state.driving ? this.state.car : this.state.person,
       this.state.stamps,
     );
+    if (this.sea) {
+      paintChart(atlas, true, this.sea, this.state.stamps);
+      plotBeacon(atlas, seaTarget(this.sea.leg, sound));
+      return;
+    }
     const target = waypoint(this.campaign, this.tracking);
     if (target) {
       plotLeg(atlas, this.campaign.stage);
       plotBeacon(atlas, target);
     }
   }
+  saveVoyage() {
+    if (this.voyageReplay) return;
+    try {
+      saveSea(localStorage, this.logbook);
+    } catch {
+      /* Session-only checkpoint. */
+    }
+  }
+  leaveSound(finished: boolean) {
+    const wasReplay = this.voyageReplay;
+    this.logbook = {
+      leg: wasReplay ? 'complete' : this.sea!.leg,
+      ashore: true,
+    };
+    this.saveVoyage();
+    this.voyageReplay = false;
+    this.sea = undefined;
+    this.tideView.hide();
+    this.chartKey = '';
+    el('touch').classList.remove('at-sea');
+    this.controlsCopy();
+    if (finished) {
+      this.state.driving = false;
+      this.state.person = { ...sound.homeLand };
+      this.state.note =
+        'MISSION PASSED · Glass Tide — Kit brings the skiff in. Marl and Romy are home. The coast is yours.';
+    }
+    this.center();
+    this.close();
+    this.draw();
+  }
+  switchCoast() {
+    if (this.sea) {
+      this.leaveSound(false);
+      return;
+    }
+    this.voyageReplay = this.logbook.leg === 'complete';
+    this.sea = openTide(
+      this.voyageReplay ? 'splash1' : this.logbook.leg,
+      sound,
+    );
+    this.logbook = { leg: this.sea.leg, ashore: false };
+    this.saveVoyage();
+    this.attack = undefined;
+    this.cursor = undefined;
+    this.center();
+    this.close();
+    this.draw();
+  }
+  updateSea(time: number, ms: number) {
+    const s = this.sea!;
+    const old = s.leg;
+    if (this.queued === 'use') useTide(s, sound);
+    this.queued = undefined;
+    const i = {
+      x: Number(held('KeyD', 'ArrowRight')) - Number(held('KeyA', 'ArrowLeft')),
+      y: Number(held('KeyS', 'ArrowDown')) - Number(held('KeyW', 'ArrowUp')),
+      brake: held('Space'),
+      run: held('ShiftLeft', 'ShiftRight'),
+    };
+    const terrain = {
+      water: openWater,
+      foot: walkable,
+      sky: (p: Point) =>
+        p.x > 12 && p.x < WIDTH - 12 && p.y > NORTH + 12 && p.y < SOUTH - 12,
+    };
+    this.remainder += Math.min(ms / 1000, 0.15);
+    while (this.remainder >= fixed) {
+      sail(s, i, fixed, sound, terrain);
+      this.remainder -= fixed;
+    }
+    if (s.leg === 'complete') {
+      this.leaveSound(true);
+      return;
+    }
+    if (old !== s.leg) {
+      this.logbook = { leg: s.leg, ashore: false };
+      this.saveVoyage();
+    }
+    this.cameras.main.centerOn(s.x, s.y);
+    this.updateChunks();
+    this.updateWater(time, reducedMotion.matches);
+    this.drawSea(s);
+    const waiting =
+      s.working ||
+      s.work > 0 ||
+      s.speed > 1 ||
+      i.x ||
+      i.y ||
+      s.trail.length > 5 ||
+      (!s.dropped && s.leg.startsWith('splash')) ||
+      s.age < 5;
+    this.idleMs = waiting ? 0 : this.idleMs + ms;
+    if (this.idleMs > 1000) {
+      this.sleep();
+      if (!reducedMotion.matches && this.idleMs < 60000)
+        this.ambientTimer = window.setTimeout(() => {
+          if (!this.open && !document.hidden && !this.game.loop.running)
+            this.game.loop.tick();
+        }, 125);
+    }
+  }
+  drawSea(s: Tide) {
+    this.person.hide();
+    this.label.setVisible(false);
+    this.effects.clear();
+    this.tideView.draw(s, sound, reducedMotion.matches);
+    const [kicker, title, objective, speaker, line] = brief(s),
+      goal = seaTarget(s.leg, sound),
+      use = contextUse(s, sound);
+    const touch = el('touch');
+    touch.classList.add('at-sea');
+    touch.classList.toggle('in-car', !walking(s.leg));
+    el('touch-use').hidden = !use;
+    el('driving-tip').hidden = true;
+    const hint = 'WASD / arrows steer · Space slows · Esc for free roam';
+    setText(el('hud-kicker'), 'GLASS TIDE · ' + kicker);
+    setText(el('hud-title'), title);
+    setText(hud.objective, (use ? 'E / Use: ' + use + '. ' : '') + objective);
+    setText(hud.speaker, speaker);
+    setText(hud.line, line);
+    setText(
+      hud.mode,
+      walking(s.leg)
+        ? 'ON FOOT · ROMY'
+        : s.leg === 'flight'
+          ? 'FLOATPLANE · ROMY'
+          : 'SKIFF · ROMY + KIT',
+    );
+    setText(hud.speed, String(Math.round(s.speed * 0.23)).padStart(2, '0'));
+    setText(hud.unit, walking(s.leg) ? 'MPH' : 'KTS');
+    setText(
+      hud.wallet,
+      s.leg === 'flight' || s.leg === 'escort'
+        ? 'PILOT SAFE'
+        : s.leg.startsWith('splash') || s.leg === 'meeting'
+          ? 'HOLD ' + cargo(s.leg) + '/3'
+          : 'DEAL VOID',
+    );
+    setText(
+      hud.place,
+      walking(s.leg)
+        ? 'Lowhook Ice Pier'
+        : s.leg === 'flight'
+          ? 'Rattlechain Airspace'
+          : 'Rattlechain Sound',
+    );
+    setText(
+      hud.range,
+      targetNames[s.leg].toUpperCase() +
+        ' / ' +
+        Math.round(dist(s, goal) / 4) +
+        ' YD',
+    );
+    setText(el('drive-keys'), 'WASD / ARROWS');
+    setText(
+      el('drive-caption'),
+      walking(s.leg) ? 'Walk · E to help' : 'Steer · Space slows',
+    );
+    const aria = 'Glass Tide. ' + hint + '. E or Use interacts.';
+    if (el('game').getAttribute('aria-label') !== aria)
+      el('game').setAttribute('aria-label', aria);
+    setText(
+      el('dialog-body'),
+      hint +
+        '. Approach amber cases slowly. Tie up at Lowhook and walk to the pilot. E / Use raises the shutter, boards and lands. Going ashore from the guide keeps the current checkpoint.',
+    );
+    const key = [
+      Math.round(s.x / 3),
+      Math.round(s.y / 3),
+      s.leg,
+      Math.round(s.a * 12),
+    ].join(':');
+    if (this.chartKey !== key) {
+      this.chartKey = key;
+      soundChart(mini, s, sound);
+    }
+  }
   update(_time: number, ms: number) {
     if (this.open || document.hidden) return;
+    if (this.sea) {
+      this.updateSea(_time, ms);
+      return;
+    }
     const s = this.state;
     if (!this.combat.gameOver && this.queued) {
       const action = this.queued;
@@ -778,6 +1008,10 @@ class Isles extends Phaser.Scene {
     }
   }
   draw() {
+    if (this.sea) {
+      this.drawSea(this.sea);
+      return;
+    }
     const tip = el('driving-tip');
     const hideTip = this.tipRemaining <= 0;
     if (tip.hidden !== hideTip) tip.hidden = hideTip;
